@@ -3541,6 +3541,7 @@ async def reel_import(
     story: bool = Form(default=False),
     keep_audio: bool = Form(default=False),
     as_is: bool = Form(default=False),
+    graphics_style: str = Form(default="auto"),
 ):
     """Video già pronto (Gemini/Veo, telefono): diventa un Reel finito, con chiusura, copertina e testi.
     Con as_is il video resta com'è e l'AI lo guarda per scrivere solo caption, hashtag e primo commento."""
@@ -3571,6 +3572,7 @@ async def reel_import(
             story,
             keep_audio,
             as_is,
+            graphics_style,
         )
     except (ValueError, RuntimeError, fucina_codex.CodexError) as exc:
         if not reel_studio.load_state(reel_id):

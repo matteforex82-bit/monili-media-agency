@@ -9,6 +9,15 @@ import reel_studio as rs
 client = TestClient(server.app)
 
 
+@pytest.fixture(autouse=True)
+def isolated_graphics(tmp_path, monkeypatch):
+    """Lo storico degli stili grafici non finisce nella memoria vera e nei test non parte Codex."""
+    import fucina_codex
+
+    monkeypatch.setattr(rs, "MEMORY_ROOT", tmp_path / "memoria")
+    monkeypatch.setattr(fucina_codex, "executable", lambda: None)
+
+
 @pytest.fixture()
 def vertical_video(tmp_path, product_photo):
     return rs.ken_burns_clip(product_photo, tmp_path / "verticale.mp4", 3)

@@ -22,6 +22,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 import casting
+import graphics_design
 import higgsfield_client as hf
 import reel_kit as kit
 import remotion_graphics
@@ -599,6 +600,7 @@ def import_external_video(
     story: bool = False,
     keep_audio: bool = False,
     as_is: bool = False,
+    graphics_style: str = "auto",
 ) -> dict:
     """Importa un video verticale fatto fuori dallo Studio (Gemini/Veo, telefono) come Reel finito.
 
@@ -627,6 +629,7 @@ def import_external_video(
             "hook": (hook or "").strip()[:80],
             "story": bool(story),
             "keep_audio": bool(keep_audio),
+            "style": graphics_style if graphics_style in graphics_design.PRESETS else "auto",
         },
         "scheda_run_id": (scheda_run_id or "").strip(),
         "created_at": datetime.now().isoformat(),
@@ -756,6 +759,33 @@ def _finish_ready(state: dict, source: Path, seconds: float) -> dict:
     return load_state(reel_id) or state
 
 
+GRAPHICS_HISTORY = "grafica_storico.json"
+
+
+def _choose_design(state: dict, source: Path, seconds: float, copy: dict, hook_text: str) -> tuple[str, dict]:
+    """Lo stile della grafica: scelto a mano, oppure dall'AI guardando il video (sempre diverso dagli ultimi usati)."""
+    path = MEMORY_ROOT / GRAPHICS_HISTORY
+    history = graphics_design.load_history(path)
+    requested = (state.get("graphics") or {}).get("style", "auto")
+    frames: list[Path] = []
+    ask = None
+    if requested == "auto":
+        try:
+            import fucina_codex
+
+            if fucina_codex.executable():
+                folder = reel_dir(state["id"]) / "analisi"
+                folder.mkdir(parents=True, exist_ok=True)
+                frames = [_frame_at(source, seconds * fraction, folder / f"grafica-{i + 1}.jpg") for i, fraction in enumerate((0.2, 0.5, 0.8))]
+                ask = fucina_codex.run
+        except Exception as exc:
+            log(state["id"], "GRAFICA", f"Non riesco a far guardare il video all'AI ({exc}): scelgo a rotazione", "warn")
+            frames, ask = [], None
+    name, design = graphics_design.pick(requested, hook_text, history, copy, frames, ask)
+    graphics_design.remember(path, design, name)
+    return name, design
+
+
 def _finish_external(state: dict, source: Path, seconds: float, add_closing: bool, api_key: str) -> dict:
     reel_id = state["id"]
     out_dir = reel_dir(reel_id)
@@ -769,14 +799,18 @@ def _finish_external(state: dict, source: Path, seconds: float, add_closing: boo
 
     graphics = state.get("graphics") or {}
     done_with_graphics = False
+    style_name, design = "", {}
     story_video: Path | None = None
     if graphics.get("on"):
         try:
             log(reel_id, "GRAFICA", "Preparo il video (1080x1920, nitidezza, colore)...")
             rich = enhance_clip(source, out_dir / "shots" / "esterno_hd.mp4", seconds, bool(graphics.get("keep_audio")))
             log(reel_id, "GRAFICA", "Grafica Monili con Remotion (frase, targhetta, chiusura)...")
+            hook_text = str(graphics.get("hook") or copy.get("cover_text") or "")
+            style_name, design = _choose_design(state, source, seconds, copy, hook_text)
+            log(reel_id, "GRAFICA", f"Stile grafico: {style_name} ({design['hook']}, {design['plate']}, {design['closing']}, {design['palette']})")
             common = dict(
-                hook=str(graphics.get("hook") or copy.get("cover_text") or ""),
+                hook=hook_text,
                 title=str((state.get("storyboard") or {}).get("title") or ""),
                 detail=str(graphics.get("detail") or ""),
                 price=str(graphics.get("price") or ""),
@@ -784,7 +818,7 @@ def _finish_external(state: dict, source: Path, seconds: float, add_closing: boo
                 closing=add_closing,
             )
             remotion_graphics.render_graphics(
-                rich, final_video, seconds, **common, extra=_graphics_options(seconds, "reel")
+                rich, final_video, seconds, **common, extra={**_graphics_options(seconds, "reel"), "design": design}
             )
             done_with_graphics = True
             log(reel_id, "GRAFICA", "Grafica aggiunta", "success")
@@ -793,7 +827,7 @@ def _finish_external(state: dict, source: Path, seconds: float, add_closing: boo
                     log(reel_id, "GRAFICA", "Versione Storia (zone sicure di Instagram)...")
                     story_video = out_dir / f"monili_story_{reel_id}.mp4"
                     remotion_graphics.render_graphics(
-                        rich, story_video, seconds, **common, extra=_graphics_options(seconds, "story")
+                        rich, story_video, seconds, **common, extra={**_graphics_options(seconds, "story"), "design": design}
                     )
                     log(reel_id, "GRAFICA", "Storia pronta", "success")
                 except Exception as exc:
@@ -828,6 +862,8 @@ def _finish_external(state: dict, source: Path, seconds: float, add_closing: boo
             "graphics_applied": done_with_graphics,
             "completed_at": datetime.now().isoformat(),
         }
+        if done_with_graphics:
+            s["results"]["graphics_design"] = {"style": style_name, "design": design}
         if story_video and done_with_graphics:
             s["results"]["story_video"] = rel(story_video)
 

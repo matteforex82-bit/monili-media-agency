@@ -338,6 +338,7 @@ export default function ReelStudioPage() {
   const [importDetail, setImportDetail] = useState('');
   const [importHook, setImportHook] = useState('');
   const [importStory, setImportStory] = useState(true);
+  const [importStyle, setImportStyle] = useState('auto');
   const [importKeepAudio, setImportKeepAudio] = useState(false);
   // Il pezzo della Scheda da cui parte il Reel (/reel?pezzo=<run_id>): stessa donna della foto indossata.
   const [piece, setPiece] = useState<Piece | null>(null);
@@ -551,6 +552,7 @@ export default function ReelStudioPage() {
       form.append('detail', importDetail);
       form.append('hook', importHook);
       form.append('story', importStory ? 'true' : 'false');
+      form.append('graphics_style', importStyle);
       form.append('keep_audio', importKeepAudio ? 'true' : 'false');
       const res = await fetch(`${API_URL}/reel/import`, { method: 'POST', body: form });
       if (!res.ok) throw new Error(await readError(res));
@@ -906,6 +908,20 @@ export default function ReelStudioPage() {
                     </Field>
                     <Field label="Frase d'apertura (vuota = la scrive l'AI)">
                       <input className="rs-input" value={importHook} onChange={(e) => setImportHook(e.target.value)} placeholder="Es. Un blu che non passa inosservato." />
+                    </Field>
+                    <Field label="Stile della grafica">
+                      <select className="rs-input" value={importStyle} onChange={(e) => setImportStyle(e.target.value)}>
+                        <option value="auto">Automatico: lo sceglie l&apos;AI, cambia ogni volta</option>
+                        <option value="classico">Classico (striscia crema e targhetta)</option>
+                        <option value="editoriale">Editoriale (titolo grande, da rivista)</option>
+                        <option value="leggero">Leggero (solo testo, senza riquadri)</option>
+                        <option value="colorato">Colorato (pastiglie a tinta piena)</option>
+                        <option value="cornice">Cornice (stampa in galleria, polaroid finale)</option>
+                        <option value="copertina">Copertina (nome enorme, dati in verticale)</option>
+                        <option value="cartellino">Cartellino (frase a mano, prezzo appeso a un filo)</option>
+                        <option value="mosaico">Mosaico (tessere di Ravenna, sigillo rotondo)</option>
+                        <option value="vetrina">Vetrina (scuro e dorato, lettere romane)</option>
+                      </select>
                     </Field>
                     <Field label="Prezzo sulla targhetta (facoltativo)">
                       <input className="rs-input" value={importPrice} onChange={(e) => setImportPrice(e.target.value)} placeholder="Es. 39 €" />
