@@ -1,0 +1,386 @@
+{
+  "name": "Buono regalo — invio Neon (BOZZA NON ATTIVA)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "339b47cc-3fc7-40cc-aef2-477396c590ea",
+      "name": "Ogni minuto",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "disabled": true
+    },
+    {
+      "parameters": {},
+      "id": "3d0b5824-2760-4991-8131-025700eafaeb",
+      "name": "Prova manuale",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://CONFIGURA-URL-DEL-SITO.invalid/api/voucher-delivery/claim",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "27b816bb-2b19-4185-9399-d84fca61bb06",
+      "name": "Richiedi buono",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        80
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Monili - autorizzazione invii"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5b4936ee-057b-4cf4-981c-c621aee24cff",
+              "leftValue": "={{ $json.available }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "83ca6821-fb70-462a-bfe6-d87576046f3f",
+      "name": "Buono disponibile?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        80
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "489707ed-1ded-4058-bc00-5a7a9020f62b",
+      "name": "Nessun invio",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        660,
+        260
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nif (!item.available || !item.pdfBase64 || !item.jobId || !item.claimToken) throw new Error('Dati buono incompleti');\nreturn [{ json: item, binary: { buono: { data: item.pdfBase64, mimeType: 'application/pdf', fileName: 'buono-regalo.pdf' } } }];"
+      },
+      "id": "998e7091-a43d-431a-b982-9edeccddc085",
+      "name": "Prepara allegato",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://CONFIGURA-URL-DEL-SITO.invalid/api/voucher-delivery/begin",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ jobId: $('Prepara allegato').first().json.jobId, claimToken: $('Prepara allegato').first().json.claimToken }) }}"
+      },
+      "id": "3886b311-ab30-43a0-8757-f87f06ab8ddb",
+      "name": "Conferma inizio invio",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Monili - autorizzazione invii"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "if ($input.first().json.ok !== true) throw new Error('Inizio invio non confermato');\nreturn $('Prepara allegato').all();"
+      },
+      "id": "b991a23f-ce46-43c8-881a-ad7aadbb7870",
+      "name": "Ripristina allegato",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "email",
+        "operation": "send",
+        "fromEmail": "info@imoniliravenna.it",
+        "toEmail": "={{ $('Prepara allegato').first().json.recipient }}",
+        "subject": "={{ $('Prepara allegato').first().json.subject }}",
+        "emailFormat": "both",
+        "html": "={{ $('Prepara allegato').first().json.html }}",
+        "text": "={{ $('Prepara allegato').first().json.text }}",
+        "options": {
+          "appendAttribution": false,
+          "fileAttachments": "buono"
+        }
+      },
+      "id": "8cbee2cb-5631-47ec-92cb-42c7f929c88b",
+      "name": "Invia email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1320,
+        0
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": false
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://CONFIGURA-URL-DEL-SITO.invalid/api/voucher-delivery/finish",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ jobId: $('Prepara allegato').first().json.jobId, claimToken: $('Prepara allegato').first().json.claimToken, outcome: 'sent' }) }}"
+      },
+      "id": "2445e775-02fc-437b-a5bd-c3e1aaae2c2f",
+      "name": "Registra accettazione",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        -90
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Monili - autorizzazione invii"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://CONFIGURA-URL-DEL-SITO.invalid/api/voucher-delivery/finish",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 60000
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ jobId: $('Prepara allegato').first().json.jobId, claimToken: $('Prepara allegato').first().json.claimToken, outcome: 'uncertain' }) }}"
+      },
+      "id": "ca0bfbc1-4cd0-4ce1-b1c7-853fdccb1fa6",
+      "name": "Segnala esito incerto",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "name": "Monili - autorizzazione invii"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "buono-pagamento-verificato",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "722fd16e-368d-4af3-b473-2080840813c3",
+      "name": "Pagamento verificato dal backend",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        -96
+      ],
+      "disabled": true,
+      "notes": "Attivare solo dopo configurazione accesso HTTPS e credenziale header dedicata."
+    }
+  ],
+  "connections": {
+    "Ogni minuto": {
+      "main": [
+        [
+          {
+            "node": "Richiedi buono",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prova manuale": {
+      "main": [
+        [
+          {
+            "node": "Richiedi buono",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Richiedi buono": {
+      "main": [
+        [
+          {
+            "node": "Buono disponibile?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buono disponibile?": {
+      "main": [
+        [
+          {
+            "node": "Prepara allegato",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Nessun invio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepara allegato": {
+      "main": [
+        [
+          {
+            "node": "Conferma inizio invio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conferma inizio invio": {
+      "main": [
+        [
+          {
+            "node": "Ripristina allegato",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ripristina allegato": {
+      "main": [
+        [
+          {
+            "node": "Invia email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Invia email": {
+      "main": [
+        [
+          {
+            "node": "Registra accettazione",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Segnala esito incerto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pagamento verificato dal backend": {
+      "main": [
+        [
+          {
+            "node": "Richiedi buono",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/Rome",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "active": false,
+  "tags": []
+}
