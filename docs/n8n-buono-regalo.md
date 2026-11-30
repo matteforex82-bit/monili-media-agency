@@ -1,5 +1,28 @@
 # Buono regalo su n8n: stato e passaggio di consegne (30/11/2026)
 
+> **Passaggio aggiornato 30/11/2026, dopo l'esercizio:** il progetto reale è passato
+> dal registro Google al database Neon del sito. Gli step 1-4 sono stati preparati
+> in `matteforex82-bit/monili-vetrina`, ramo `codex/buoni-regalo-handoff`; leggere
+> `docs/project-memory/voucher-registry-work-in-progress.md` in quel repository
+> come fonte aggiornata. Commit del sito: `21bbcb0`. Le sezioni successive sono lo storico
+> dell'esercizio e della proposta precedente, non l'architettura attuale.
+>
+> Il sito pubblico in produzione usa ancora il vecchio flusso Google. La nuova
+> pagina e l'app staff sono solo nel ramo di lavoro e in anteprima Vercel protetta:
+> https://monili-vetrina-bfl4i1k8a-matteo-negrinis-projects.vercel.app/staff
+> L'app staff usa account personali, registra la conferma dell'incasso, attiva il
+> codice MD e gestisce saldo e utilizzi; Matteo ha verificato l'accesso alla prima
+> anteprima. Il PDF e l'email condividono i dati del modello, con dedica centrata e
+> cornice natalizia nel periodo previsto; il PDF di prova non crea alcun buono.
+>
+> **Prossimo step:** n8n rimane su Contabo e deve collegarsi in sicurezza alla coda e
+> ai dati attivi del registro Neon, generare email e PDF, inviarli dal mittente del
+> negozio e registrare l'esito, gestendo retry ed errori senza doppi invii. Il workflow
+> di esercizio non svolge ancora queste operazioni. Restano da risolvere supporto
+> emoji/caratteri nel PDF, casella del negozio, backup/ripristino, revisione legale,
+> titolarità/fiscalità e collaudo prima di abilitare i clienti reali.
+
+
 Documento per chi prosegue il lavoro (altro agente o sessione). Riassume cosa è stato costruito su n8n, cosa si è imparato e cosa manca per passare dall'esercizio a un workflow reale collegato al sito.
 
 Analisi completa del buono (sito, registro, legale, decisioni D1-D10): `docs/workflow-buono-regalo.md`. Questo file **non la sostituisce**: va letta prima di progettare la versione reale.

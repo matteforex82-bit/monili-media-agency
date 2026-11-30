@@ -302,3 +302,10 @@ Prima la scena Blender era un fondale con la foto su un pannello e la camera che
 - Su n8n (VPS Contabo `vmi3431404`, Tailscale `hermes-matteo-assistant`, container Docker `n8n-lab`) il workflow **"Buono regalo — invio mail (esercizio)"** (id `cAjfVzfirVn8NPZ4`) parte a mano e invia una mail HTML con PNG del buono allegato, via SMTP Gmail (password per le app). Provato da Matteo: funziona.
 - Usa dati fittizi e regole non allineate al buono vero (codice, scadenza, taglie, negozio). Prossimo passo: riprogettarlo come workflow reale collegato al registro e al sito.
 - Passaggio di consegne, infrastruttura, lezioni e proposta: `docs/n8n-buono-regalo.md`. Analisi generale del buono: `docs/workflow-buono-regalo.md`.
+
+
+## Buono regalo: registro e app staff (30/11/2026, passaggio di consegne)
+- Il lavoro del sito è nel repository `monili-vetrina`, ramo `codex/buoni-regalo-handoff`, commit `21bbcb0`; stato e istruzioni completi in `docs/project-memory/voucher-registry-work-in-progress.md` in quel repository. I due repository hanno ruoli diversi: qui coordinamento e n8n, nell'altro codice del sito e app.
+- Database Neon con schema separato `buoni_regalo`, richieste in attesa, email e WhatsApp, app staff protetta e modello email/PDF natalizio con dedica centrata. Matteo ha verificato l'accesso staff; il generatore PDF è in anteprima.
+- Anteprima aggiornata: https://monili-vetrina-bfl4i1k8a-matteo-negrinis-projects.vercel.app/staff (richiede accesso Vercel e account staff). Il sito pubblico non è stato aggiornato: il nuovo modulo è disabilitato e la produzione conserva il vecchio flusso Google.
+- Prossimo step: collegare n8n su VPS a Neon in modo autenticato, creare PDF/email dai dati dei buoni attivi e registrare esito/retry. L'invio non è ancora attivo. Prima del lancio: caratteri/emoji nel PDF, casella del negozio, backup/ripristino, privacy, condizioni, fiscalità e collaudo.
