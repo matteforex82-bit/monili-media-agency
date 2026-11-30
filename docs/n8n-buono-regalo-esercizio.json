@@ -1,0 +1,173 @@
+{
+  "name": "Buono regalo — invio mail (esercizio)",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "a1",
+      "name": "Avvia invio buono",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "fileSelector": "/home/node/.n8n-files/buono.png",
+        "options": {
+          "fileName": "buono-regalo-monili.png",
+          "mimeType": "image/png",
+          "dataPropertyName": "buono"
+        }
+      },
+      "id": "a5",
+      "name": "Leggi PNG buono",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        112,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "acquirente_nome",
+              "value": "Giulia Rossi",
+              "type": "string"
+            },
+            {
+              "id": "f2",
+              "name": "acquirente_email",
+              "value": "cliente.prova@example.com",
+              "type": "string"
+            },
+            {
+              "id": "f3",
+              "name": "destinatario_nome",
+              "value": "Anna",
+              "type": "string"
+            },
+            {
+              "id": "f4",
+              "name": "importo",
+              "value": 50,
+              "type": "number"
+            },
+            {
+              "id": "f5",
+              "name": "dedica",
+              "value": "Per i tuoi colori preferiti. Buon compleanno! Giulia",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a2",
+      "name": "Dati buono (prova)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';\nconst blocco = () => Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');\nconst oggi = new Date();\nconst scadenza = new Date(oggi);\nscadenza.setFullYear(scadenza.getFullYear() + 1);\nconst fmt = (d) => d.toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' });\nconst png = $('Leggi PNG buono').first().binary;\n\nreturn $input.all().map(item => ({\n  json: {\n    ...item.json,\n    codice: `MON-${blocco()}-${blocco()}`,\n    data_acquisto: fmt(oggi),\n    scadenza: fmt(scadenza),\n    importo_testo: `${Number(item.json.importo).toFixed(0)} €`\n  },\n  binary: png\n}));"
+      },
+      "id": "a3",
+      "name": "Genera codice",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "email",
+        "operation": "send",
+        "fromEmail": "I Monili Ravenna <noreply@imoniliravenna.it>",
+        "toEmail": "={{ $json.acquirente_email }}",
+        "subject": "Il tuo buono regalo I Monili Ravenna 🎁",
+        "emailFormat": "html",
+        "html": "=<div style=\"background:#f6efe4;padding:32px 16px;font-family:Georgia,'Times New Roman',serif;color:#3b2a20\">\n  <div style=\"max-width:520px;margin:0 auto;background:#fffaf2;border:1px solid #c9a24a;border-radius:8px;padding:32px\">\n    <p style=\"margin:0;color:#b5562f;letter-spacing:2px;font-size:12px;text-transform:uppercase\">Buono regalo</p>\n    <h1 style=\"margin:8px 0 16px;font-weight:normal;font-size:28px\">Un pensiero da I Monili Ravenna</h1>\n    <p style=\"font-size:16px;line-height:1.5\">Ciao {{ $json.acquirente_nome }}, grazie! Ecco il buono che hai scelto per <b>{{ $json.destinatario_nome }}</b>.</p>\n    <div style=\"text-align:center;margin:24px 0;padding:20px;border:2px dashed #b5562f;border-radius:6px\">\n      <div style=\"font-size:36px;color:#b5562f\">{{ $json.importo_testo }}</div>\n      <div style=\"margin-top:8px;font-family:Courier,monospace;font-size:20px;letter-spacing:2px\">{{ $json.codice }}</div>\n      <div style=\"margin-top:8px;font-size:13px;color:#7a6a5c\">Valido fino al {{ $json.scadenza }}</div>\n    </div>\n    <p style=\"font-style:italic;font-size:15px;line-height:1.5\">“{{ $json.dedica }}”</p>\n    <p style=\"font-size:14px;line-height:1.5\">Si usa in negozio, nel centro storico di Ravenna: basta mostrare il codice. Vuoi sapere se un pezzo è disponibile? Scrivici su WhatsApp al 375 771 3966, ti diciamo se è disponibile.</p>\n    <p style=\"font-size:12px;color:#7a6a5c;margin-top:24px\">Acquistato il {{ $json.data_acquisto }} · I Monili Ravenna</p>\n  </div>\n</div>",
+        "options": {
+          "appendAttribution": false,
+          "fileAttachments": "buono"
+        }
+      },
+      "id": "a4",
+      "name": "Invia buono",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        656,
+        0
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "",
+          "name": "SMTP account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Avvia invio buono": {
+      "main": [
+        [
+          {
+            "node": "Leggi PNG buono",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dati buono (prova)": {
+      "main": [
+        [
+          {
+            "node": "Genera codice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Genera codice": {
+      "main": [
+        [
+          {
+            "node": "Invia buono",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leggi PNG buono": {
+      "main": [
+        [
+          {
+            "node": "Dati buono (prova)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -297,3 +297,8 @@ Prima la scena Blender era un fondale con la foto su un pannello e la camera che
 - Verifiche: `tsc` pulito (Remotion e frontend), `tests/test_graphics_design.py` (12) e test di import verdi; fotogrammi veri di tutti gli stili e delle 5 composizioni (apertura, targhetta, chiusura) sul video dell'anello controllati a vista. Il `Video` di `@remotion/media` vuole `objectFit="cover"` come prop: lo stile CSS da solo lascia bande crema quando il riquadro non è 9:16. Non provato: render completo dall'interfaccia con la scelta AI vera.
 - **Idea rimasta**: modalità "grafica libera" con composizione scritta da Codex, da controllare con compilazione e fotogramma di prova prima dell'uso (non fatta).
 
+
+## Buono regalo su n8n: esercizio funzionante (30/11/2026)
+- Su n8n (VPS Contabo `vmi3431404`, Tailscale `hermes-matteo-assistant`, container Docker `n8n-lab`) il workflow **"Buono regalo — invio mail (esercizio)"** (id `cAjfVzfirVn8NPZ4`) parte a mano e invia una mail HTML con PNG del buono allegato, via SMTP Gmail (password per le app). Provato da Matteo: funziona.
+- Usa dati fittizi e regole non allineate al buono vero (codice, scadenza, taglie, negozio). Prossimo passo: riprogettarlo come workflow reale collegato al registro e al sito.
+- Passaggio di consegne, infrastruttura, lezioni e proposta: `docs/n8n-buono-regalo.md`. Analisi generale del buono: `docs/workflow-buono-regalo.md`.
