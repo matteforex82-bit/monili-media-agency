@@ -6,6 +6,8 @@ Fonti lette: `brainstorming marketing strategie.md` §10 e §16, `docs/prd-back-
 
 > **Aggiornamento 30/11/2026:** esiste un primo workflow n8n di esercizio (invio mail con PNG allegato) — stato, lezioni e proposta per la versione reale in `docs/n8n-buono-regalo.md`.
 
+> **Conferme di Matteo, 01/12/2026:** i negozi 17 e 21 sono la stessa impresa familiare con la stessa partita IVA. I buoni emessi dall'1 al 25 dicembre 2026 scadono il 10 gennaio 2027. Le parti successive sono analisi storica: dove riportano scelte diverse o ancora aperte su questi due punti valgono queste conferme. Il trattamento fiscale e le condizioni restano da verificare con il consulente.
+
 ---
 
 ## 1. Cosa esiste già
@@ -14,7 +16,7 @@ Il buono digitale è stato progettato e in parte costruito il 24 e 25/11/2026. L
 - **un buono vale in un solo negozio** (17 o 21);
 - **13 taglie fisse**: 25, 50, 75, 100, 125 e 150 €, poi 200, 250, 300, 350, 400, 450 e 500 €;
 - **al portatore**, con uso parziale e saldo;
-- **scadenza a un mese** dall'emissione; per Natale 2026 la scadenza è il 25/1/2027;
+- **scadenza ordinaria a un mese** dall'emissione; per emissioni dall'1 al 25 dicembre 2026 scadenza 10/1/2027, confermata da Matteo;
 - **i buoni cartacei del negozio restano a mano**, fuori dal sistema.
 
 ### 1.1 Dove si trova ogni pezzo
@@ -184,8 +186,8 @@ Prima di vendere servono le cose qui sotto. Nessuna è una conclusione legale: v
 | D3 | Riaprire «nessun invio automatico» | Invio automatico dopo l'attivazione manuale (A) · tutto automatico (B) · resta a mano | Invio automatico dopo l'attivazione manuale |
 | D4 | Destinatario | Solo all'acquirente · anche al destinatario con l'e-mail (campo nuovo, dato di un terzo) · consegna programmata a una data | Solo all'acquirente per il pilota |
 | D5 | Formato | PDF · immagine (comoda da girare su WhatsApp) · entrambi | Entrambi, dallo stesso modello |
-| D6 | **Titolarità dei due negozi** | Il sito dichiara un'unica ditta (P. IVA in `src/config/legal.ts`, sede al 17), ma i negozi hanno IBAN e account Satispay separati. Sono la stessa ditta o due? | Da chiarire: decide chi vende il buono del 21, e se serve uno o due account di pagamento |
-| D7 | Finestra di Natale | dal 3/11 al 24/12 (PRD) · dal 25/11 al 25/12 (codice e script) | Scegliere e allineare |
+| D6 | **Titolarità dei due negozi** | Stessa ditta o due? | Matteo conferma stessa impresa familiare e stessa partita IVA; verificare comunque gli adempimenti fiscali con il consulente. |
+| D7 | Finestra di Natale | Periodo e scadenza per il 2026 | Matteo conferma emissioni dall'1 al 25 dicembre 2026: scadenza 10 gennaio 2027. Il codice ripete la regola annualmente: confermare gli anni successivi prima di darli per definitivi. |
 | D8 | Fornitore di pagamento per B | Stripe · SumUp Checkout (account già esistente) · Satispay API | Da valutare dopo D6 |
 | D9 | Tempo garantito di emissione in A | entro 24 ore · entro un giorno lavorativo | Entro un giorno lavorativo |
 | D10 | Saldo residuo alla scadenza | perso · rimborsabile · prorogabile su richiesta | Lo decide il consulente |
