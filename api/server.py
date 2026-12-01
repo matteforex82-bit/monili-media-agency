@@ -343,7 +343,13 @@ def _first_meaningful_line(text: str) -> str:
             continue
         if line.lower().startswith("[errore"):
             continue
-        return line[:120]
+        # The analyst's card opens with "- Categoria: ..." bullets: keep the words, never
+        # the bullet or the label, or the site shows "- Categoria:" as the piece's name.
+        line = re.sub(r"^[-*•]\s*", "", line)
+        line = re.sub(r"^categoria(\s+esatta)?\s*:\s*", "", line, flags=re.IGNORECASE).strip()
+        if not line:
+            continue
+        return (line[0].upper() + line[1:])[:120]
     return ""
 
 

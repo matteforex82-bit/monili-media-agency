@@ -121,3 +121,10 @@ def test_results_take_skill_from_reel(product_photo):
     entry = client.put(f"/results/{reel_id}", json={"skill": "", "title": "", "metrics": {"views": 10}}).json()
     assert entry["skill"] == "countdown-natale" and entry["format"] == "story"
     client.delete(f"/results/{reel_id}")
+
+
+def test_fallback_title_drops_the_category_label():
+    analisi = "# Scheda Prodotto\n\n## IDENTIFICAZIONE\n- Categoria: anello con pietra centrale ovale.\n- Materiali: argento"
+    assert server._first_meaningful_line(analisi) == "Anello con pietra centrale ovale."
+    assert server._first_meaningful_line("## IDENTIFICAZIONE\n- Categoria esatta: giacca corta") == "Giacca corta"
+    assert not server._first_meaningful_line("- Categoria:").startswith("-")
