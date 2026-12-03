@@ -1,4 +1,9 @@
 import {Composition, CalculateMetadataFunction} from 'remotion';
+import {AnelloZaffiro} from './AnelloZaffiro';
+import {BraccialeLuna, BRACCIALE_FRAMES} from './BraccialeLuna';
+import {CopertinaEvidenza, CopertinaProps} from './CopertinaEvidenza';
+import {StorieDoveSiamo, StoriaProps} from './StorieDoveSiamo';
+import {StorieFoto, StoriaFotoProps, STORIA_FRAMES} from './StorieFoto';
 import {ReelGrafica, ReelGraficaProps, CLOSING_SECONDS, FPS} from './ReelGrafica';
 
 const defaultProps: ReelGraficaProps = {
@@ -17,6 +22,12 @@ const metadata: CalculateMetadataFunction<ReelGraficaProps> = ({props}) => ({
 });
 
 export const Root = () => (
+  <> 
+  <Composition id="AnelloZaffiro" component={AnelloZaffiro} width={1080} height={1920} fps={30} durationInFrames={300} />
+  <Composition id="BraccialeLuna" component={BraccialeLuna} width={1080} height={1920} fps={30} durationInFrames={BRACCIALE_FRAMES} />
+  <Composition id="CopertinaEvidenza" component={CopertinaEvidenza} width={1080} height={1920} fps={30} durationInFrames={1} defaultProps={{icona: 'gemma'} as CopertinaProps} />
+  <Composition id="StorieDoveSiamo" component={StorieDoveSiamo} width={1080} height={1920} fps={30} durationInFrames={1} defaultProps={{storia: 'vetrine'} as StoriaProps} />
+  <Composition id="StorieFoto" component={StorieFoto} width={1080} height={1920} fps={30} durationInFrames={STORIA_FRAMES} defaultProps={{storia: 'facciata'} as StoriaFotoProps} />
   <Composition
     id="ReelGrafica"
     component={ReelGrafica}
@@ -27,4 +38,6 @@ export const Root = () => (
     defaultProps={defaultProps}
     calculateMetadata={metadata}
   />
+  </>
 );
+

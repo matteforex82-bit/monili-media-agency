@@ -2,7 +2,7 @@
   "meta": {
     "negozio": "I Monili Ravenna",
     "versione": "1.0",
-    "ultimo_aggiornamento": "2026-10-30",
+    "ultimo_aggiornamento": "2026-12-02",
     "totale_sessioni": 0
   },
   "sessions": [],
@@ -16,6 +16,19 @@
     "note": "casual | elegante | urgency"
   },
   "orari_performance": {
+    "fonte": "Insights web, Periodi di maggiore attivita, ultimi 30 giorni (letto 02/12/2026)",
+    "attenzione": "il grafico Instagram e' in ora del Pacifico: aggiungere 9 ore per l'ora italiana",
+    "follower_attivi_ora_italiana": {
+      "00": 105,
+      "03": 54,
+      "06": 306,
+      "09": 367,
+      "12": 435,
+      "15": 418,
+      "18": 457,
+      "21": 431
+    },
+    "consiglio": "pubblicare tra 17:00 e 18:00 o tra 11:30 e 12:30; evitare notte",
     "martedi_1830": null,
     "giovedi_1830": null,
     "sabato_1830": null
@@ -68,5 +81,78 @@
       "ultimo post del proprietario: 2 maggio 2026",
       "risposte alle recensioni ferme"
     ]
-  }
+  },
+  "reel_audit": [
+    {
+      "data_lettura": "2026-12-02",
+      "periodo": "nov-dic 2026",
+      "reel": [
+        {
+          "data": "2026-11-30 13:01",
+          "tema": "anello ametiste",
+          "views": 2328,
+          "non_follower": "96%",
+          "like": 74,
+          "condivisioni": 0,
+          "salvataggi": 0,
+          "follow": 0
+        },
+        {
+          "data": "2026-12-01 21:11",
+          "tema": "anello pietra di luna",
+          "views": 1949,
+          "non_follower": "96%",
+          "like": 65,
+          "condivisioni": 0,
+          "salvataggi": 0,
+          "follow": 1
+        },
+        {
+          "data": "2026-11-28 18:11",
+          "tema": "blu con maglione panna",
+          "views": 1310,
+          "non_follower": "90%",
+          "like": 25,
+          "condivisioni": 0,
+          "salvataggi": 0,
+          "follow": 0
+        },
+        {
+          "data": "2026-11-28 17:51",
+          "tema": "orecchini rubino",
+          "views": 900,
+          "non_follower": "81%",
+          "like": 22,
+          "condivisioni": 0,
+          "salvataggi": 0,
+          "follow": 0
+        },
+        {
+          "data": "2026-11-19 13:43",
+          "tema": "giubbotto lana",
+          "views": 671,
+          "non_follower": "57%",
+          "like": 8,
+          "condivisioni": 0,
+          "salvataggi": 0,
+          "follow": 0
+        },
+        {
+          "data": "2026-11-19 13:38",
+          "tema": "giubbotto lana 115 euro",
+          "views": 326,
+          "non_follower": "36%",
+          "like": 4,
+          "condivisioni": 0,
+          "salvataggi": 0,
+          "follow": 0
+        }
+      ],
+      "conclusioni": [
+        "primi piani di gioielli su fondo scuro arrivano al 90-96% di non follower; i capi d'abbigliamento molto meno",
+        "0 condivisioni e 0 salvataggi su 20 reel letti (ago 2026-dic 2026 piu 2025); 2 follow totali: manca un motivo per inviare e il profilo non converte",
+        "30 giorni: 8.559 visualizzazioni, 117 visite al profilo, 1.077 follower"
+      ]
+    }
+  ]
 }
