@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import PromptLab, { type LabStep } from '@/components/PromptLab';
+import PcVideoPicker from '@/components/PcVideoPicker';
 import { API_URL } from '@/lib/apiUrl';
 import { formatDraftTime, type Draft, type Progress } from '@/lib/drafts';
 import { loadSettings } from '@/lib/settings';
@@ -93,6 +94,15 @@ export default function PieceWorkspace({ draft, onBack, onUpdate, onRemoved, onS
       keep(await call('/video', { method: 'POST', body: form }));
     } catch (err) {
       setError(`Non sono riuscito a caricare il video: ${err instanceof Error ? err.message : err}`);
+    }
+  }
+
+  async function linkPcVideos(names: string[]) {
+    setError('');
+    try {
+      keep(await call('/video/dal-pc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ names }) }));
+    } catch (err) {
+      setError(`Non sono riuscito ad allegare il video: ${err instanceof Error ? err.message : err}`);
     }
   }
 
@@ -293,6 +303,7 @@ export default function PieceWorkspace({ draft, onBack, onUpdate, onRemoved, onS
                 {draft.video.status === 'running' ? 'Leggo il video e scelgo i fotogrammi migliori… (uno o due minuti)' : draft.video.message}
               </p>
             )}
+            {draft.photos.length < 8 && draft.video?.status !== 'running' && <PcVideoPicker onPick={(names) => void linkPcVideos(names)} label="Allega un video dal PC" />}
             {draft.video && (draft.video.status === 'pending' || draft.video.status === 'error') && (
               <button type="button" className="btn-secondary" onClick={() => void extractVideo()}>
                 {draft.video.status === 'error' ? 'Riprova a estrarre le foto dal video' : 'Estrai le foto dal video'}

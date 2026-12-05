@@ -102,3 +102,37 @@ def test_unreadable_video_reports_the_reason_and_can_be_retried():
     done = _wait(bad["id"])
     assert done["video"]["status"] == "error" and "video" in done["video"]["message"].lower()
     assert client.post(f"/bozze/{bad['id']}/video/estrai").status_code == 200  # il video è ancora lì: si può riprovare
+
+
+def test_videos_in_the_pc_folder_are_read_in_place_and_never_touched(clip, tmp_path, monkeypatch):
+    source = tmp_path / "video-pc"
+    source.mkdir()
+    big = source / "collana-4k.mp4"
+    shutil.copy(clip, big)
+    (source / "appunti.txt").write_text("non è un video")
+    monkeypatch.setattr(server, "VIDEO_SOURCE_DIR", source)
+    before = (big.stat().st_size, big.stat().st_mtime)
+
+    listed = client.get("/video-pc").json()
+    assert listed["folder"] == str(source) and [f["name"] for f in listed["files"]] == ["collana-4k.mp4"]
+
+    # only names from that folder: no paths, no other extensions, nothing missing
+    assert server._pc_video("../pezzo.mp4") is None and server._pc_video("appunti.txt") is None and server._pc_video("manca.mp4") is None
+    refused = client.post("/bozze", data={"nota": "x", "video_pc": ["../../Windows/x.mp4"]})
+    assert refused.status_code == 400
+
+    created = client.post("/bozze", data={"nota": "collana 18 euro", "video_pc": ["collana-4k.mp4"]})
+    assert created.status_code == 200, created.text
+    draft = created.json()
+    assert draft["video"]["status"] == "pending" and draft["video"]["sources"] == ["collana-4k.mp4"]
+    assert not (server.bozze_store.folder(draft["id"]) / server.VIDEO_DIR).exists()  # nessuna copia nella bozza
+
+    client.post(f"/bozze/{draft['id']}/video/estrai")
+    done = _wait(draft["id"])
+    assert done["video"]["status"] == "done" and len(done["photos"]) == 2 and done["video"]["sources"] == []
+    assert big.is_file() and (big.stat().st_size, big.stat().st_mtime) == before  # l'originale è intatto
+
+    other = client.post("/bozze", data={"nota": "", "video_pc": ["collana-4k.mp4"]}).json()
+    again = client.post(f"/bozze/{other['id']}/video/dal-pc", json={"names": ["collana-4k.mp4", "manca.mp4"]})
+    assert again.status_code == 200 and again.json()["video"]["sources"] == ["collana-4k.mp4"]
+    assert client.post(f"/bozze/{other['id']}/video/dal-pc", json={"names": ["manca.mp4"]}).status_code == 400

@@ -333,3 +333,10 @@ Prima la scena Blender era un fondale con la foto su un pannello e la camera che
 - Come lavora (in background, 1-2 minuti, nessun costo: ffmpeg + Codex dell'abbonamento): campiona il video e prepara fogli di anteprima con i tempi; Codex sceglie fino a 5 viste diverse (la più completa per prima; meno foto se gli angoli buoni sono pochi, e dice cosa manca); intorno al tempo scelto prende il momento più nitido (±0,4 s); salva il fotogramma originale a risoluzione piena, senza ritocchi (PNG; sopra i 15 MB JPEG qualità 96 alla stessa risoluzione, perché un fotogramma 4K in PNG pesa 36 MB); un controllo finale di Codex toglie quelli sfocati, tagliati o doppi. Il video grande viene cancellato solo dopo l'estrazione riuscita: resta l'originale sul telefono.
 - Provato su un video vero (collana, 4K, 43 s): scelto 1 fotogramma nitido e intero, con il messaggio «mancano retro, lato, chiusura, dettagli». Un video girato intorno al pezzo darà più viste.
 - Lo Studio acceso va **riavviato** per avere i nuovi endpoint (il pulsante si vede già, ma il salvataggio con video funziona solo dopo il riavvio).
+
+### Video dal PC, senza copie (05/12/2026)
+- I video 4K (~200 MB) non si caricano, non si copiano e non si riducono: si scaricano una volta nella cartella `MoniliStorage/video-pezzi` (cambiabile con la variabile `MONILI_VIDEO_DIR`) e lo Studio li legge lì, in sola lettura, per estrarre i fotogrammi.
+- Interfaccia: pulsante «Dal PC» all'ingresso (QuickCapture) e «Allega un video dal PC» nella scheda pezzo; elenco con nome, MB e data (`PcVideoPicker.tsx`). Massimo 3 video per pezzo.
+- Backend: `GET /video-pc` (elenco), `POST /bozze/{id}/video/dal-pc` (body `{"names":[...]}`), campo form `video_pc` in `POST /bozze`. Si accettano solo nomi di file nella cartella (mai percorsi). Finita l'estrazione si cancellano solo le copie caricate dal browser, mai i video del PC.
+- Resta come prima: allegare non avvia nulla, l'estrazione parte con «Estrai le foto dal video».
+- Test: `tests/test_video_frames.py::test_videos_in_the_pc_folder_are_read_in_place_and_never_touched`.

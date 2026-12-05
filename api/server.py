@@ -1320,6 +1320,39 @@ async def _store_draft_videos(folder: Path, files: list[UploadFile]) -> tuple[li
     return saved, None
 
 
+VIDEO_SOURCE_DIR = Path(os.environ.get("MONILI_VIDEO_DIR") or STORAGE_ROOT / "video-pezzi")
+
+
+def _pc_video(name: str) -> Path | None:
+    """A video in the PC folder, by file name only (no paths): read where it is, never copied, never touched."""
+    import video_frames
+
+    clean = Path(str(name or "")).name
+    path = VIDEO_SOURCE_DIR / clean
+    if not clean or clean != str(name) or path.suffix.lower() not in video_frames.VIDEO_EXTENSIONS or not path.is_file():
+        return None
+    return path
+
+
+def _video_state(draft_id: str, status: str, message: str, frames: list | None = None, sources: list[str] | None = None) -> dict | None:
+    """The `video` field of the draft; `sources` are the PC-folder videos waiting to be read (kept for a retry)."""
+    meta = bozze_store.get(draft_id) or {}
+    kept = list((meta.get("video") or {}).get("sources", [])) if sources is None else list(sources)
+    return bozze_store.update(draft_id, video={"status": status, "message": message, "frames": frames or [], "sources": kept})
+
+
+def _stored_videos(folder: Path, meta: dict | None = None) -> list[Path]:
+    """Every video waiting for this piece: the uploaded ones (copies in the draft) and the ones read from the PC folder."""
+    import video_frames
+
+    directory = folder / VIDEO_DIR
+    uploaded = (
+        sorted(path for path in directory.iterdir() if path.suffix.lower() in video_frames.VIDEO_EXTENSIONS) if directory.is_dir() else []
+    )
+    linked = [path for path in (_pc_video(name) for name in ((meta or {}).get("video") or {}).get("sources", [])) if path]
+    return uploaded + linked
+
+
 def _run_video_job(draft_id: str, folder: Path, videos: list[Path]) -> None:
     """In the background: the best frames of the videos become photos of the piece (skill product-video-references)."""
     import video_frames
@@ -1339,53 +1372,61 @@ def _run_video_job(draft_id: str, folder: Path, videos: list[Path]) -> None:
             parts.append(f"{len(report['dropped'])} scartate perché sfocate o doppie")
         if report["missing"]:
             parts.append(f"mancano: {report['missing']}")
-        bozze_store.update(draft_id, video={"status": "done", "message": ". ".join(parts) + ".", "frames": report["frames"]})
-        shutil.rmtree(folder / VIDEO_DIR, ignore_errors=True)  # the big file goes only when its frames are safe
+        _video_state(draft_id, "done", ". ".join(parts) + ".", report["frames"], sources=[])
+        shutil.rmtree(folder / VIDEO_DIR, ignore_errors=True)  # only the copies uploaded here; PC-folder videos are never touched
     except Exception as error:  # noqa: BLE001 - the reason must reach the screen, not only the log
-        bozze_store.update(
-            draft_id,
-            video={"status": "error", "message": str(error) or "Non sono riuscito a leggere il video.", "frames": [], "pending": len(videos)},
-        )
+        _video_state(draft_id, "error", str(error) or "Non sono riuscito a leggere il video.")
     finally:
         _video_running.discard(draft_id)
 
 
-def _stored_videos(folder: Path) -> list[Path]:
-    import video_frames
-
-    directory = folder / VIDEO_DIR
-    if not directory.is_dir():
-        return []
-    return sorted(path for path in directory.iterdir() if path.suffix.lower() in video_frames.VIDEO_EXTENSIONS)
-
-
-def _attach_videos(draft_id: str, folder: Path) -> dict | None:
+def _attach_videos(draft_id: str, folder: Path, add_sources: list[str] | None = None) -> dict | None:
     """Saving a video starts nothing: the piece only says there is a video waiting."""
-    count = len(_stored_videos(folder))
-    return bozze_store.update(
-        draft_id,
-        video={"status": "pending", "message": f"{count} video allegat{'o' if count == 1 else 'i'}: le foto si estraggono quando vuoi.", "frames": [], "pending": count},
+    meta = bozze_store.get(draft_id) or {}
+    sources = list((meta.get("video") or {}).get("sources", []))
+    sources += [name for name in (add_sources or []) if name not in sources]
+    probe = {**meta, "video": {"sources": sources}}
+    count = len(_stored_videos(folder, probe))
+    return _video_state(
+        draft_id, "pending", f"{count} video allegat{'o' if count == 1 else 'i'}: le foto si estraggono quando vuoi.", sources=sources
     )
 
 
 def _start_video_job(draft_id: str, folder: Path, videos: list[Path]) -> dict | None:
     _video_running.add(draft_id)
-    updated = bozze_store.update(
-        draft_id, video={"status": "running", "message": "Scelgo i fotogrammi migliori dal video…", "frames": []}
-    )
+    updated = _video_state(draft_id, "running", "Scelgo i fotogrammi migliori dal video…")
     threading.Thread(target=_run_video_job, args=(draft_id, folder, videos), daemon=True).start()
     return updated
 
 
+@app.get("/video-pc")
+def pc_videos():
+    """The videos in the PC folder (4K clips downloaded there): listed by name, read in place, never copied."""
+    import video_frames
+
+    VIDEO_SOURCE_DIR.mkdir(parents=True, exist_ok=True)
+    files = []
+    for path in VIDEO_SOURCE_DIR.iterdir():
+        if path.is_file() and path.suffix.lower() in video_frames.VIDEO_EXTENSIONS:
+            info = path.stat()
+            files.append({"name": path.name, "mb": round(info.st_size / (1024 * 1024)), "modified": datetime.fromtimestamp(info.st_mtime).isoformat(timespec="minutes")})
+    files.sort(key=lambda item: item["modified"], reverse=True)
+    return {"folder": str(VIDEO_SOURCE_DIR), "files": files[:60]}
+
+
 @app.post("/bozze")
 async def draft_create(
-    foto: list[UploadFile] = File(default=[]), video: list[UploadFile] = File(default=[]), nota: str = Form(default="")
+    foto: list[UploadFile] = File(default=[]),
+    video: list[UploadFile] = File(default=[]),
+    video_pc: list[str] = Form(default=[]),
+    nota: str = Form(default=""),
 ):
     """Saves the photos, the videos and the note taken in the shop. No AI at saving: the piece is made later.
     Videos give their best frames as photos in the background."""
     files = [f for f in foto if f is not None and f.filename][:MAX_DRAFT_PHOTOS]
     clips = [f for f in video if f is not None and f.filename]
-    if not files and not clips:
+    linked = [name for name in video_pc if _pc_video(name)][:MAX_DRAFT_VIDEOS]
+    if not files and not clips and not linked:
         return JSONResponse({"error": "Serve almeno una foto o un video."}, status_code=400)
     _draft_id, folder = bozze_store.new_folder()
     names, error = await _store_draft_photos(folder, files)
@@ -1397,8 +1438,8 @@ async def draft_create(
         shutil.rmtree(folder, ignore_errors=True)
         return error
     created = bozze_store.create(folder, nota, names)
-    if saved_videos:
-        return _attach_videos(created["id"], folder) or created
+    if saved_videos or linked:
+        return _attach_videos(created["id"], folder, linked) or created
     return created
 
 
@@ -1421,6 +1462,25 @@ async def draft_add_video(draft_id: str, video: list[UploadFile] = File(...)):
     return _attach_videos(draft_id, folder)
 
 
+@app.post("/bozze/{draft_id}/video/dal-pc")
+def draft_link_pc_videos(draft_id: str, body: dict):
+    """Attaches videos that are already in the PC folder (by name): no upload, no copy."""
+    meta = bozze_store.get(draft_id)
+    folder = bozze_store.folder(draft_id)
+    if not meta or not folder:
+        return JSONResponse({"error": "Bozza non trovata"}, status_code=404)
+    if draft_id in _video_running:
+        return JSONResponse({"error": "Sto già leggendo un video di questo pezzo: aspetta che finisca."}, status_code=409)
+    names = [str(name) for name in (body.get("names") or [])]
+    found = [name for name in names if _pc_video(name)]
+    if not found:
+        return JSONResponse({"error": f"Non trovo il video nella cartella {VIDEO_SOURCE_DIR}."}, status_code=400)
+    have = len(_stored_videos(folder, meta))
+    if have + len(found) > MAX_DRAFT_VIDEOS:
+        return JSONResponse({"error": f"Al massimo {MAX_DRAFT_VIDEOS} video per pezzo."}, status_code=400)
+    return _attach_videos(draft_id, folder, found)
+
+
 @app.post("/bozze/{draft_id}/video/estrai")
 def draft_extract_video(draft_id: str):
     """«Estrai le foto dal video»: only now Codex looks at the video(s) attached to the piece."""
@@ -1430,7 +1490,7 @@ def draft_extract_video(draft_id: str):
         return JSONResponse({"error": "Bozza non trovata"}, status_code=404)
     if draft_id in _video_running:
         return JSONResponse({"error": "Sto già leggendo il video: aspetta che finisca."}, status_code=409)
-    videos = _stored_videos(folder)
+    videos = _stored_videos(folder, meta)
     if not videos:
         return JSONResponse({"error": "Non c'è nessun video da leggere: caricalo di nuovo."}, status_code=400)
     return _start_video_job(draft_id, folder, videos)
@@ -1443,7 +1503,7 @@ def draft_list():
     for item in items:  # a video job that died with the previous run of the Studio must not stay "running"
         if (item.get("video") or {}).get("status") == "running" and item["id"] not in _video_running:
             item = bozze_store.update(
-                item["id"], video={"status": "error", "message": "La lettura del video si è interrotta (lo Studio è stato riavviato): premi di nuovo «Estrai le foto».", "frames": [], "pending": 1}
+                item["id"], video={"status": "error", "message": "La lettura del video si è interrotta (lo Studio è stato riavviato): premi di nuovo «Estrai le foto».", "frames": [], "sources": (item.get("video") or {}).get("sources", [])}
             ) or item
     items = bozze_store.list()
     for item in items:
