@@ -340,3 +340,4 @@ Prima la scena Blender era un fondale con la foto su un pannello e la camera che
 - Backend: `GET /video-pc` (elenco), `POST /bozze/{id}/video/dal-pc` (body `{"names":[...]}`), campo form `video_pc` in `POST /bozze`. Si accettano solo nomi di file nella cartella (mai percorsi). Finita l'estrazione si cancellano solo le copie caricate dal browser, mai i video del PC.
 - Resta come prima: allegare non avvia nulla, l'estrazione parte con «Estrai le foto dal video».
 - Test: `tests/test_video_frames.py::test_videos_in_the_pc_folder_are_read_in_place_and_never_touched`.
+- Dal telefono si può salvare **solo il testo** (nome, prezzo, pietre) senza foto né video: `POST /bozze` accetta una nota da sola. Il video si allega dopo dal PC («Allega un video dal PC» nella scheda del pezzo). Serve comunque la rete (5G + Tailscale): non c'è salvataggio offline.

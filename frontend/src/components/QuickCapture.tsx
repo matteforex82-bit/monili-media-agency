@@ -59,7 +59,7 @@ export default function QuickCapture({ onSaved }: Props) {
   }
 
   async function save() {
-    if ((shots.length === 0 && videos.length === 0 && pcVideos.length === 0) || saving) return;
+    if ((shots.length === 0 && videos.length === 0 && pcVideos.length === 0 && !note.trim()) || saving) return;
     setSaving(true);
     setError('');
     try {
@@ -185,10 +185,10 @@ export default function QuickCapture({ onSaved }: Props) {
       </div>
 
       <div className="cta-bar">
-        <button type="button" className="btn-mission" onClick={save} disabled={(shots.length === 0 && videos.length === 0 && pcVideos.length === 0) || saving}>
+        <button type="button" className="btn-mission" onClick={save} disabled={(shots.length === 0 && videos.length === 0 && pcVideos.length === 0 && !note.trim()) || saving}>
           {saving ? 'Salvo...' : 'Salva per dopo'}
         </button>
-        {shots.length === 0 && videos.length === 0 && pcVideos.length === 0 && <p className="page-lead" style={{ margin: 0, textAlign: 'center' }}>Fai almeno una foto o un video per salvare.</p>}
+        {shots.length === 0 && videos.length === 0 && pcVideos.length === 0 && !note.trim() && <p className="page-lead" style={{ margin: 0, textAlign: 'center' }}>Scrivi due righe (nome, prezzo, pietre) oppure fai una foto o un video per salvare. Il video grosso lo allegherai dopo, dal PC.</p>}
       </div>
     </section>
   );

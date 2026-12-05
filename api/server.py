@@ -1426,8 +1426,8 @@ async def draft_create(
     files = [f for f in foto if f is not None and f.filename][:MAX_DRAFT_PHOTOS]
     clips = [f for f in video if f is not None and f.filename]
     linked = [name for name in video_pc if _pc_video(name)][:MAX_DRAFT_VIDEOS]
-    if not files and not clips and not linked:
-        return JSONResponse({"error": "Serve almeno una foto o un video."}, status_code=400)
+    if not files and not clips and not linked and not nota.strip():
+        return JSONResponse({"error": "Serve almeno una nota, una foto o un video."}, status_code=400)
     _draft_id, folder = bozze_store.new_folder()
     names, error = await _store_draft_photos(folder, files)
     if error is not None:

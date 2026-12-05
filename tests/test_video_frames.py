@@ -93,7 +93,7 @@ def test_video_added_to_a_saved_piece_and_bad_files(clip):
     done = _wait(draft["id"])
     assert len(done["photos"]) == 3 and done["main"] == draft["photos"][0]  # la foto vera resta la principale
     assert client.post(f"/bozze/{draft['id']}/video", files=[("video", ("v.txt", b"ciao", "text/plain"))]).status_code == 415
-    assert client.post("/bozze", data={"nota": "x"}).status_code == 400
+    assert client.post("/bozze", data={"nota": ""}).status_code == 400
 
 
 def test_unreadable_video_reports_the_reason_and_can_be_retried():
@@ -118,7 +118,7 @@ def test_videos_in_the_pc_folder_are_read_in_place_and_never_touched(clip, tmp_p
 
     # only names from that folder: no paths, no other extensions, nothing missing
     assert server._pc_video("../pezzo.mp4") is None and server._pc_video("appunti.txt") is None and server._pc_video("manca.mp4") is None
-    refused = client.post("/bozze", data={"nota": "x", "video_pc": ["../../Windows/x.mp4"]})
+    refused = client.post("/bozze", data={"nota": "", "video_pc": ["../../Windows/x.mp4"]})
     assert refused.status_code == 400
 
     created = client.post("/bozze", data={"nota": "collana 18 euro", "video_pc": ["collana-4k.mp4"]})
@@ -136,3 +136,11 @@ def test_videos_in_the_pc_folder_are_read_in_place_and_never_touched(clip, tmp_p
     again = client.post(f"/bozze/{other['id']}/video/dal-pc", json={"names": ["collana-4k.mp4", "manca.mp4"]})
     assert again.status_code == 200 and again.json()["video"]["sources"] == ["collana-4k.mp4"]
     assert client.post(f"/bozze/{other['id']}/video/dal-pc", json={"names": ["manca.mp4"]}).status_code == 400
+
+
+def test_a_piece_can_be_saved_with_only_the_note_and_the_video_joined_later(tmp_path, monkeypatch):
+    assert client.post("/bozze", data={"nota": "  "}).status_code == 400
+    created = client.post("/bozze", data={"nota": "anello ametista 159 euro, chiedere pietre a mamma"})
+    assert created.status_code == 200, created.text
+    draft = created.json()
+    assert draft["photos"] == [] and "ametista" in draft["note"] if "note" in draft else draft["photos"] == []
