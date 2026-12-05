@@ -84,6 +84,27 @@ export default function PieceWorkspace({ draft, onBack, onUpdate, onRemoved, onS
     }
   }
 
+  async function addVideos(files: FileList | null) {
+    if (!files || files.length === 0) return;
+    const form = new FormData();
+    Array.from(files).forEach((file) => form.append('video', file));
+    setError('');
+    try {
+      keep(await call('/video', { method: 'POST', body: form }));
+    } catch (err) {
+      setError(`Non sono riuscito a caricare il video: ${err instanceof Error ? err.message : err}`);
+    }
+  }
+
+  async function extractVideo() {
+    setError('');
+    try {
+      keep(await call('/video/estrai', { method: 'POST' }));
+    } catch (err) {
+      setError(`Non sono riuscito a leggere il video: ${err instanceof Error ? err.message : err}`);
+    }
+  }
+
   async function createScheda() {
     setBusy(true);
     setError('');
@@ -236,6 +257,21 @@ export default function PieceWorkspace({ draft, onBack, onUpdate, onRemoved, onS
                   </div>
                 </div>
               ))}
+              {draft.photos.length < 8 && draft.video?.status !== 'running' && (
+                <label className="quick-add draft-add">
+                  <span aria-hidden="true">+</span>
+                  Video
+                  <input
+                    type="file"
+                    accept="video/*,.mov,.mp4"
+                    multiple
+                    onChange={(e) => {
+                      void addVideos(e.target.files);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+              )}
               {draft.photos.length < 8 && (
                 <label className="quick-add draft-add">
                   <span aria-hidden="true">+</span>
@@ -252,6 +288,16 @@ export default function PieceWorkspace({ draft, onBack, onUpdate, onRemoved, onS
                 </label>
               )}
             </div>
+            {draft.video && (
+              <p className={`notice ${draft.video.status === 'error' ? 'error' : 'quick-ok'}`} role={draft.video.status === 'error' ? 'alert' : 'status'}>
+                {draft.video.status === 'running' ? 'Leggo il video e scelgo i fotogrammi migliori… (uno o due minuti)' : draft.video.message}
+              </p>
+            )}
+            {draft.video && (draft.video.status === 'pending' || draft.video.status === 'error') && (
+              <button type="button" className="btn-secondary" onClick={() => void extractVideo()}>
+                {draft.video.status === 'error' ? 'Riprova a estrarre le foto dal video' : 'Estrai le foto dal video'}
+              </button>
+            )}
             <label className="field-label" htmlFor={`note-${draft.id}`}>
               Nota
             </label>

@@ -152,6 +152,8 @@ class BozzeStore:
         for key in ("status", "job_id", "run_id", "error"):
             if key in fields and fields[key] is not None:
                 meta[key] = fields[key]
+        if "video" in fields and isinstance(fields["video"], dict):
+            meta["video"] = fields["video"]  # {status: running|done|error, message, frames: [...]}
         self._write(folder, meta)
         return self.public(meta)
 

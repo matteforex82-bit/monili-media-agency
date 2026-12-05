@@ -18,6 +18,7 @@ interface Shot {
 // the Scheda pezzo is made later from the "Da lavorare" list.
 export default function QuickCapture({ onSaved }: Props) {
   const [shots, setShots] = useState<Shot[]>([]);
+  const [videos, setVideos] = useState<File[]>([]);
   const [note, setNote] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -41,6 +42,13 @@ export default function QuickCapture({ onSaved }: Props) {
     setJustSaved('');
   }
 
+  function addVideos(list: FileList | null) {
+    if (!list || list.length === 0) return;
+    const added = Array.from(list).filter((file) => file.type.startsWith('video/') || /\.(mp4|mov|m4v|webm)$/i.test(file.name));
+    setVideos((current) => [...current, ...added].slice(0, 3));
+    setJustSaved('');
+  }
+
   function removeShot(index: number) {
     setShots((current) => {
       URL.revokeObjectURL(current[index].url);
@@ -49,7 +57,7 @@ export default function QuickCapture({ onSaved }: Props) {
   }
 
   async function save() {
-    if (shots.length === 0 || saving) return;
+    if ((shots.length === 0 && videos.length === 0) || saving) return;
     setSaving(true);
     setError('');
     try {
@@ -58,14 +66,20 @@ export default function QuickCapture({ onSaved }: Props) {
         // L'originale, senza ridurlo: serve in alta qualità per lavorarlo a mano (il server accetta fino a 25 MB).
         form.append('foto', shot.file, shot.file.name);
       }
+      for (const clip of videos) form.append('video', clip, clip.name);
       form.append('nota', note);
       const res = await fetch(`${API_URL}/bozze`, { method: 'POST', body: form });
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error || `HTTP ${res.status}`);
       shots.forEach((shot) => URL.revokeObjectURL(shot.url));
       setShots([]);
+      setVideos([]);
       setNote('');
-      setJustSaved(`Salvato (${data.photos.length} foto${data.note ? ' e nota' : ''}). Puoi fare il prossimo pezzo.`);
+      setJustSaved(
+        videos.length > 0
+          ? `Salvato${data.note ? ' con la nota' : ''}, video compreso. Non parte niente: quando vuoi apri il pezzo e premi «Estrai le foto dal video». Puoi fare il prossimo pezzo.`
+          : `Salvato (${data.photos.length} foto${data.note ? ' e nota' : ''}). Puoi fare il prossimo pezzo.`,
+      );
       onSaved(data as Draft);
     } catch (err) {
       setError(`Non sono riuscito a salvare: ${err instanceof Error ? err.message : err}. Le foto sono ancora qui, riprova.`);
@@ -102,6 +116,19 @@ export default function QuickCapture({ onSaved }: Props) {
       </div>
       )}
 
+      {videos.length > 0 && (
+        <ul className="quick-videos" aria-label="Video allegati">
+          {videos.map((clip, index) => (
+            <li key={`${clip.name}-${index}`}>
+              <span>🎬 {clip.name}</span>
+              <button type="button" className="quick-x" onClick={() => setVideos((current) => current.filter((_, i) => i !== index))} aria-label={`Togli il video ${clip.name}`}>
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
       {shots.length < 8 && (
         <div className="quick-buttons">
           <label className="btn-mission quick-camera">
@@ -112,7 +139,18 @@ export default function QuickCapture({ onSaved }: Props) {
             Dal rullino
             <input type="file" accept="image/*,.heic,.heif" multiple onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }} />
           </label>
+          {videos.length < 3 && (
+            <label className="btn-secondary quick-roll">
+              Da un video
+              <input type="file" accept="video/*,.mov,.mp4" multiple onChange={(e) => { addVideos(e.target.files); e.target.value = ''; }} />
+            </label>
+          )}
         </div>
+      )}
+      {videos.length > 0 && (
+        <p className="step-hint">
+          Giralo intorno al pezzo, fermo, con buona luce: davanti, dietro, lato, chiusura e un dettaglio. Poi, dal pezzo, scegli tu quando far estrarre i fotogrammi migliori.
+        </p>
       )}
       <div>
         <label className="field-label" htmlFor="quick-note">
@@ -129,10 +167,10 @@ export default function QuickCapture({ onSaved }: Props) {
       </div>
 
       <div className="cta-bar">
-        <button type="button" className="btn-mission" onClick={save} disabled={shots.length === 0 || saving}>
+        <button type="button" className="btn-mission" onClick={save} disabled={(shots.length === 0 && videos.length === 0) || saving}>
           {saving ? 'Salvo...' : 'Salva per dopo'}
         </button>
-        {shots.length === 0 && <p className="page-lead" style={{ margin: 0, textAlign: 'center' }}>Fai almeno una foto per salvare.</p>}
+        {shots.length === 0 && videos.length === 0 && <p className="page-lead" style={{ margin: 0, textAlign: 'center' }}>Fai almeno una foto o un video per salvare.</p>}
       </div>
     </section>
   );

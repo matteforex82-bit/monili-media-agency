@@ -1281,23 +1281,170 @@ async def _store_draft_photos(folder: Path, files: list[UploadFile], start: int 
     return names, None
 
 
+MAX_DRAFT_VIDEOS = 3
+VIDEO_DIR = "video-allegati"
+MAX_DRAFT_VIDEO_BYTES = 800 * 1024 * 1024
+VIDEO_PICKS = 5
+_video_running: set[str] = set()
+
+
+async def _store_draft_videos(folder: Path, files: list[UploadFile]) -> tuple[list[Path], JSONResponse | None]:
+    """The videos wait in <draft>/video-allegati until Matteo asks for the best frames (nothing starts at saving)."""
+    import video_frames
+
+    saved: list[Path] = []
+    target_dir = folder / VIDEO_DIR
+    for index, upload in enumerate([f for f in files if f is not None and f.filename][:MAX_DRAFT_VIDEOS], start=1):
+        suffix = Path(upload.filename or "").suffix.lower()
+        if suffix not in video_frames.VIDEO_EXTENSIONS:
+            shutil.rmtree(target_dir, ignore_errors=True)
+            return [], JSONResponse({"error": "Formato video non supportato. Usa MP4 o MOV dal telefono."}, status_code=415)
+        target_dir.mkdir(exist_ok=True)
+        path = target_dir / f"video-{index}-{uuid.uuid4().hex[:4]}{suffix}"
+        total = 0
+        try:
+            with path.open("wb") as out_file:
+                while True:
+                    chunk = await upload.read(READ_CHUNK_SIZE)
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > MAX_DRAFT_VIDEO_BYTES:
+                        out_file.close()
+                        shutil.rmtree(target_dir, ignore_errors=True)
+                        return [], JSONResponse({"error": "Video troppo grande (massimo 800 MB)."}, status_code=413)
+                    out_file.write(chunk)
+        finally:
+            await upload.close()
+        saved.append(path)
+    return saved, None
+
+
+def _run_video_job(draft_id: str, folder: Path, videos: list[Path]) -> None:
+    """In the background: the best frames of the videos become photos of the piece (skill product-video-references)."""
+    import video_frames
+
+    try:
+        meta = bozze_store.get(draft_id) or {}
+        room = MAX_DRAFT_PHOTOS - len(meta.get("photos", []))
+        if room <= 0:
+            raise video_frames.VideoError(f"Il pezzo ha già {MAX_DRAFT_PHOTOS} foto: togline qualcuna e riprova con il video.")
+        report = video_frames.extract(
+            videos, folder, meta.get("note", ""), min(VIDEO_PICKS, room), name_start=len(meta.get("photos", [])) + 1
+        )
+        names = [frame["name"] for frame in report["frames"]]
+        bozze_store.add_photos(draft_id, names)
+        parts = [f"{len(names)} foto prese dal video"]
+        if report["dropped"]:
+            parts.append(f"{len(report['dropped'])} scartate perché sfocate o doppie")
+        if report["missing"]:
+            parts.append(f"mancano: {report['missing']}")
+        bozze_store.update(draft_id, video={"status": "done", "message": ". ".join(parts) + ".", "frames": report["frames"]})
+        shutil.rmtree(folder / VIDEO_DIR, ignore_errors=True)  # the big file goes only when its frames are safe
+    except Exception as error:  # noqa: BLE001 - the reason must reach the screen, not only the log
+        bozze_store.update(
+            draft_id,
+            video={"status": "error", "message": str(error) or "Non sono riuscito a leggere il video.", "frames": [], "pending": len(videos)},
+        )
+    finally:
+        _video_running.discard(draft_id)
+
+
+def _stored_videos(folder: Path) -> list[Path]:
+    import video_frames
+
+    directory = folder / VIDEO_DIR
+    if not directory.is_dir():
+        return []
+    return sorted(path for path in directory.iterdir() if path.suffix.lower() in video_frames.VIDEO_EXTENSIONS)
+
+
+def _attach_videos(draft_id: str, folder: Path) -> dict | None:
+    """Saving a video starts nothing: the piece only says there is a video waiting."""
+    count = len(_stored_videos(folder))
+    return bozze_store.update(
+        draft_id,
+        video={"status": "pending", "message": f"{count} video allegat{'o' if count == 1 else 'i'}: le foto si estraggono quando vuoi.", "frames": [], "pending": count},
+    )
+
+
+def _start_video_job(draft_id: str, folder: Path, videos: list[Path]) -> dict | None:
+    _video_running.add(draft_id)
+    updated = bozze_store.update(
+        draft_id, video={"status": "running", "message": "Scelgo i fotogrammi migliori dal video…", "frames": []}
+    )
+    threading.Thread(target=_run_video_job, args=(draft_id, folder, videos), daemon=True).start()
+    return updated
+
+
 @app.post("/bozze")
-async def draft_create(foto: list[UploadFile] = File(...), nota: str = Form(default="")):
-    """Saves the photos and the note taken in the shop. No AI, no cost: the piece is made later."""
+async def draft_create(
+    foto: list[UploadFile] = File(default=[]), video: list[UploadFile] = File(default=[]), nota: str = Form(default="")
+):
+    """Saves the photos, the videos and the note taken in the shop. No AI at saving: the piece is made later.
+    Videos give their best frames as photos in the background."""
     files = [f for f in foto if f is not None and f.filename][:MAX_DRAFT_PHOTOS]
-    if not files:
-        return JSONResponse({"error": "Serve almeno una foto."}, status_code=400)
+    clips = [f for f in video if f is not None and f.filename]
+    if not files and not clips:
+        return JSONResponse({"error": "Serve almeno una foto o un video."}, status_code=400)
     _draft_id, folder = bozze_store.new_folder()
     names, error = await _store_draft_photos(folder, files)
     if error is not None:
         shutil.rmtree(folder, ignore_errors=True)
         return error
-    return bozze_store.create(folder, nota, names)
+    saved_videos, error = await _store_draft_videos(folder, clips)
+    if error is not None:
+        shutil.rmtree(folder, ignore_errors=True)
+        return error
+    created = bozze_store.create(folder, nota, names)
+    if saved_videos:
+        return _attach_videos(created["id"], folder) or created
+    return created
+
+
+@app.post("/bozze/{draft_id}/video")
+async def draft_add_video(draft_id: str, video: list[UploadFile] = File(...)):
+    """Adds videos to a saved piece: their best frames join its photos."""
+    meta = bozze_store.get(draft_id)
+    folder = bozze_store.folder(draft_id)
+    if not meta or not folder:
+        return JSONResponse({"error": "Bozza non trovata"}, status_code=404)
+    if draft_id in _video_running:
+        return JSONResponse({"error": "Sto già leggendo un video di questo pezzo: aspetta che finisca."}, status_code=409)
+    if len(meta["photos"]) >= MAX_DRAFT_PHOTOS:
+        return JSONResponse({"error": f"Il pezzo ha già {MAX_DRAFT_PHOTOS} foto: togline qualcuna e riprova con il video."}, status_code=400)
+    saved_videos, error = await _store_draft_videos(folder, [f for f in video if f.filename])
+    if error is not None:
+        return error
+    if not saved_videos:
+        return JSONResponse({"error": "Serve almeno un video."}, status_code=400)
+    return _attach_videos(draft_id, folder)
+
+
+@app.post("/bozze/{draft_id}/video/estrai")
+def draft_extract_video(draft_id: str):
+    """«Estrai le foto dal video»: only now Codex looks at the video(s) attached to the piece."""
+    meta = bozze_store.get(draft_id)
+    folder = bozze_store.folder(draft_id)
+    if not meta or not folder:
+        return JSONResponse({"error": "Bozza non trovata"}, status_code=404)
+    if draft_id in _video_running:
+        return JSONResponse({"error": "Sto già leggendo il video: aspetta che finisca."}, status_code=409)
+    videos = _stored_videos(folder)
+    if not videos:
+        return JSONResponse({"error": "Non c'è nessun video da leggere: caricalo di nuovo."}, status_code=400)
+    return _start_video_job(draft_id, folder, videos)
 
 
 @app.get("/bozze")
 def draft_list():
     bozze_store.reset_stale({job_id for job_id, job in jobs.items() if job.get("status") == "running"})
+    items = bozze_store.list()
+    for item in items:  # a video job that died with the previous run of the Studio must not stay "running"
+        if (item.get("video") or {}).get("status") == "running" and item["id"] not in _video_running:
+            item = bozze_store.update(
+                item["id"], video={"status": "error", "message": "La lettura del video si è interrotta (lo Studio è stato riavviato): premi di nuovo «Estrai le foto».", "frames": [], "pending": 1}
+            ) or item
     items = bozze_store.list()
     for item in items:
         folder = bozze_store.folder(item["id"])
@@ -1437,8 +1584,26 @@ import fucina_codex  # noqa: E402
 import prompt_lab  # noqa: E402
 
 
+def _lab_generation(lab: dict | None) -> dict:
+    """Can this piece's photos be made here on Higgsfield? Via Codex + the Higgsfield MCP, on the subscription's credits."""
+    import lab_generate
+
+    target = (lab or {}).get("target_model", "")
+    return {
+        "configured": lab_generate.status()["codex"] and lab_generate.status()["mcp"],
+        "available": bool(lab_generate.model_id_for(target)),
+        "model": target,
+    }
+
+
 def _lab_public(draft_id: str, lab: dict | None) -> dict:
-    return {"draft_id": draft_id, "lab": lab, "progress": prompt_lab.progress(lab), "library": prompt_lab.library_summary()}
+    return {
+        "draft_id": draft_id,
+        "lab": lab,
+        "progress": prompt_lab.progress(lab),
+        "library": prompt_lab.library_summary(),
+        "generation": _lab_generation(lab),
+    }
 
 
 def _video_frames(video: Path, out_dir: Path, count: int = 3) -> list[Path]:
@@ -1675,6 +1840,67 @@ async def lab_attempt_result(draft_id: str, attempt_id: str, foto: UploadFile = 
     if isinstance(saved, JSONResponse):
         return saved
     return _lab_public(draft_id, prompt_lab.store.set_result(folder, attempt_id, saved.name))
+
+
+@app.post("/bozze/{draft_id}/prove/genera")
+async def lab_generate_photo(draft_id: str, body: dict):
+    """«Genera qui»: the photo of the prompt is made on Higgsfield (MCP via Codex, subscription credits) and saved as the attempt's result."""
+    import lab_generate
+
+    meta = bozze_store.get(draft_id)
+    folder = _lab_folder(draft_id)
+    lab = prompt_lab.store.read(folder) if folder else None
+    shot = str(body.get("shot", ""))
+    prompt = (lab or {}).get("prompts", {}).get(shot)
+    if not meta or not folder or not lab or not prompt:
+        return JSONResponse({"error": "Prima prepara il prompt di questa foto."}, status_code=404)
+    target = lab.get("target_model", "")
+    chosen_id = str(body.get("model_id") or "").strip()
+    if chosen_id:  # a model picked on purpose for this photo (Nano Banana Pro, Soul...), not the one of the prompt
+        if chosen_id not in lab_generate.ALLOWED_IDS:
+            return JSONResponse({"error": "Questo modello non si può usare da qui."}, status_code=400)
+        target = lab_generate.ALLOWED_IDS[chosen_id]
+    if not lab_generate.model_id_for(target) and not chosen_id:
+        return JSONResponse(
+            {"error": f"Con {target or 'questo modello'} la foto non si può creare qui: scegli Seedream, Nano Banana o GPT Image e rifai il prompt."},
+            status_code=400,
+        )
+    main_name = meta.get("main") or (meta["photos"][0] if meta["photos"] else "")
+    main_path = bozze_store.photo_path(draft_id, main_name)
+    if not main_path:
+        return JSONResponse({"error": "La foto principale non c'è più."}, status_code=400)
+    products = _lab_photos(meta, draft_id, main_path)
+    import casting
+
+    faces = casting.testimonial_photos()
+    lock_key = f"{draft_id}:{shot}"
+    if not lab_generate.claim(lock_key):
+        return JSONResponse({"error": "Questa foto si sta già creando: aspetta che finisca."}, status_code=409)
+    results = folder / prompt_lab.RESULTS_DIR
+    stem = f"gen-{uuid.uuid4().hex[:8]}"
+
+    def work():
+        return lab_generate.generate(
+            prompt["text"], shot, lab.get("woman_token", ""), target, faces, products, results, stem, chosen_id
+        )
+
+    try:
+        saved, info = await asyncio.to_thread(work)
+    except lab_generate.GenerateError as error:
+        return JSONResponse({"error": str(error)}, status_code=502)
+    except Exception as error:  # noqa: BLE001 - whatever goes wrong must reach the user, not a blank 500
+        return JSONResponse({"error": f"Generazione non riuscita: {error}"}, status_code=502)
+    finally:
+        lab_generate.release(lock_key)
+    updated = prompt_lab.store.add_attempt(folder, shot, target)
+    if not updated:
+        saved.unlink(missing_ok=True)
+        return JSONResponse({"error": "Prompt non trovato"}, status_code=404)
+    new_id = updated["attempts"][-1]["id"]
+    updated = prompt_lab.store.set_result(folder, new_id, saved.name)
+    payload = _lab_public(draft_id, updated)
+    payload["generated"] = {"attempt_id": new_id, **info}
+    return payload
 
 
 SITE_SHOTS = {"clean": 1, "worn": 2, "worn_2": 4}  # same numbering as main.SITE_IMAGE_SPECS

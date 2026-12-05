@@ -430,6 +430,9 @@ h1, h2, h3, .display { font-family: var(--bot-font-display); font-weight: 600; l
 .quick-buttons { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; }
 .quick-camera, .quick-roll { display: grid; place-items: center; text-align: center; min-height: 52px; cursor: pointer; font-size: 16px; text-decoration: none; }
 .quick-camera input, .quick-roll input { display: none; }
+.quick-videos { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.quick-videos li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border: 1px solid var(--bot-border); border-radius: 12px; font-size: 15px; overflow-wrap: anywhere; }
+.quick-videos .quick-x { position: static; flex: none; }
 
 /* ---- Laboratorio dei prompt ---- */
 .lab { display: grid; gap: 10px; border-top: 1px solid var(--bot-border); padding-top: 12px; }

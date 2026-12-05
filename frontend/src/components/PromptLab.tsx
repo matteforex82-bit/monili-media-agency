@@ -52,6 +52,7 @@ interface Payload {
   lab: Lab | null;
   progress?: Progress;
   library: { total: number; good: number; bad: number };
+  generation?: { configured: boolean; available: boolean; model: string };
 }
 
 interface CodexInfo {
@@ -118,6 +119,7 @@ export default function PromptLab({ draftId, mainPhoto, step, onStep, onProgress
   const [busy, setBusy] = useState(false);
   const [workingIndex, setWorkingIndex] = useState(0);
   const [judging, setJudging] = useState('');
+  const [generating, setGenerating] = useState('');
   const [error, setError] = useState('');
   const [copied, setCopied] = useState('');
   const [shot, setShot] = useState('');
@@ -231,6 +233,16 @@ export default function PromptLab({ draftId, mainPhoto, step, onStep, onProgress
   async function markDone(key: string) {
     const payload = await run(() => request('/prove', json('POST', { shot: key })), 'Non sono riuscito a segnarla');
     if (payload) onStep('generare');
+  }
+
+  // La foto si crea qui, su Higgsfield (crediti dell'API): parte solo da questo pulsante, mai da sola.
+  async function generateHere(key: string) {
+    setBusy(true);
+    setGenerating(key);
+    const payload = await run(() => request('/prove/genera', json('POST', { shot: key })), 'Non sono riuscito a creare la foto');
+    setGenerating('');
+    setBusy(false);
+    if (payload) onStep('valutare');
   }
 
   async function upload(attempt: Attempt, file: File) {
@@ -417,6 +429,7 @@ export default function PromptLab({ draftId, mainPhoto, step, onStep, onProgress
     const keys = Object.keys(lab.prompts);
     const current = keys.includes(shot) ? shot : keys.includes('worn') ? 'worn' : keys[0];
     const prompt = lab.prompts[current];
+    const gen = data?.generation;
     return (
       <>
         <div className="step-body">
@@ -449,7 +462,22 @@ export default function PromptLab({ draftId, mainPhoto, step, onStep, onProgress
               }
             }}
           />
-          {lab.woman_token && <p className="step-hint">Prima di generare scrivi al posto di {lab.woman_token} Aurora o l&apos;altra modella.</p>}
+          {lab.woman_token && (
+            <p className="step-hint">
+              {gen?.available && gen.configured
+                ? `Se generi qui, ${lab.woman_token} diventa Aurora (ritratti nell’archivio). A mano su Higgsfield scrivi tu Aurora o l’altra modella.`
+                : `Prima di generare scrivi al posto di ${lab.woman_token} Aurora o l’altra modella.`}
+            </p>
+          )}
+          {generating === current && (
+            <p className="step-working" role="status">
+              Higgsfield sta creando la foto… <small>(da uno a cinque minuti, non chiudere la pagina)</small>
+            </p>
+          )}
+          {gen && !gen.available && <p className="step-hint">Con questo modello la foto non si crea qui: resta la strada a mano su Higgsfield.</p>}
+          {gen?.available && !gen.configured && (
+            <p className="step-hint">Per creare la foto qui Codex deve essere collegato a Higgsfield: nel terminale «codex mcp add higgsfield --url https://mcp.higgsfield.ai/mcp», poi «codex mcp login higgsfield».</p>
+          )}
           <details className="lab-analysis">
             <summary>Analisi del pezzo</summary>
             <pre>{lab.analisi}</pre>
@@ -460,14 +488,28 @@ export default function PromptLab({ draftId, mainPhoto, step, onStep, onProgress
           </button>
           <LearnPanel engine={prefs.engine} codexModel={codexModel} />
         </div>
-        {bar(
-          <button type="button" className="btn-mission" onClick={() => copy(current, prompt.text)}>
-            {copied === current ? 'Copiato ✓' : 'Copia il prompt'}
-          </button>,
-          <button type="button" className="btn-secondary" onClick={() => markDone(current)}>
-            Fatta su Higgsfield
-          </button>,
-        )}
+        {gen?.available && gen.configured
+          ? bar(
+              <button type="button" className="btn-mission" onClick={() => generateHere(current)} disabled={busy}>
+                {generating === current ? 'Sto creando la foto…' : 'Genera qui con Higgsfield (crediti abbonamento)'}
+              </button>,
+              <>
+                <button type="button" className="btn-secondary" onClick={() => copy(current, prompt.text)} disabled={busy}>
+                  {copied === current ? 'Copiato ✓' : 'Copia il prompt'}
+                </button>
+                <button type="button" className="btn-secondary" onClick={() => markDone(current)} disabled={busy}>
+                  Fatta su Higgsfield
+                </button>
+              </>,
+            )
+          : bar(
+              <button type="button" className="btn-mission" onClick={() => copy(current, prompt.text)}>
+                {copied === current ? 'Copiato ✓' : 'Copia il prompt'}
+              </button>,
+              <button type="button" className="btn-secondary" onClick={() => markDone(current)}>
+                Fatta su Higgsfield
+              </button>,
+            )}
       </>
     );
   }

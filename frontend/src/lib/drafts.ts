@@ -24,6 +24,8 @@ export interface Draft {
   error: string;
   facts: DraftFacts;
   progress?: Progress;
+  // Video del pezzo: i fotogrammi migliori diventano foto in background (backend: video_frames.py).
+  video?: { status: 'pending' | 'running' | 'done' | 'error'; message: string; pending?: number; frames: { name: string; view: string; reason: string; seconds: number }[] };
 }
 
 export const ACTIVE_JOB_STORAGE_KEY = 'monili_active_job_id';

@@ -75,7 +75,7 @@ const DraftList = forwardRef<DraftListHandle, Props>(function DraftList({ onStar
 
   // While a Scheda is being made, look again now and then.
   useEffect(() => {
-    if (!drafts?.some((draft) => draft.status === 'in_corso')) return;
+    if (!drafts?.some((draft) => draft.status === 'in_corso' || draft.video?.status === 'running')) return;
     const timer = setInterval(refresh, 5000);
     return () => clearInterval(timer);
   }, [drafts, refresh]);
@@ -159,7 +159,7 @@ const DraftList = forwardRef<DraftListHandle, Props>(function DraftList({ onStar
                     {facts.misura && <span className="chip">mis. {facts.misura}</span>}
                   </span>
                   <span className="draft-meta">
-                    <span className={`step-pill step-${step.tone}`}>{step.label}</span> {formatDraftTime(draft.created_at)} · {draft.photos.length} foto
+                    <span className={`step-pill step-${step.tone}`}>{step.label}</span> {formatDraftTime(draft.created_at)} · {draft.video?.status === 'running' ? 'leggo il video…' : draft.video && ['pending', 'error'].includes(draft.video.status) ? `${draft.photos.length} foto · video da leggere` : `${draft.photos.length} foto`}
                   </span>
                 </span>
               </button>
