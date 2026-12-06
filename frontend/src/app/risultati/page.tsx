@@ -100,7 +100,16 @@ function GroupTable({ title, rows, prefix = '' }: { title: string; rows: GroupRo
   );
 }
 
+interface AuditRow {
+  id: string; title?: string; published_on?: string; hour?: number | null; url?: string; cover?: string | null;
+  views: number; skip_rate?: number | null; avg_watch_s?: number | null; duration_s?: number | null;
+  verdict: string; notes: string[];
+}
+interface Audit { reels: AuditRow[]; overall: string[]; median_views: number | null }
+
 export default function RisultatiPage() {
+  const [audit, setAudit] = useState<Audit | null>(null);
+  const [syncing, setSyncing] = useState(false);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [summary, setSummary] = useState<Summary | null>(null);
   const [pending, setPending] = useState<Pending[]>([]);
@@ -119,6 +128,7 @@ export default function RisultatiPage() {
       setSummary(data.summary || null);
       setPending(data.pending || []);
       setLabels(data.metric_labels || {});
+      setAudit(data.audit || null);
     } catch (exc) {
       setError(exc instanceof Error ? exc.message : String(exc));
     }
@@ -133,6 +143,23 @@ export default function RisultatiPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  const syncInstagram = async () => {
+    setSyncing(true);
+    setError('');
+    setMessage('');
+    try {
+      const res = await fetch(`${API_URL}/results/sync`, { method: 'POST' });
+      if (!res.ok) throw new Error(await readError(res));
+      const out = await res.json();
+      setMessage(`Numeri aggiornati da Instagram: ${out.total} contenuti (${out.created} nuovi).`);
+      await load();
+    } catch (exc) {
+      setError(exc instanceof Error ? exc.message : String(exc));
+    } finally {
+      setSyncing(false);
+    }
+  };
 
   const openForm = (entry: Entry) => {
     setForm(JSON.parse(JSON.stringify(entry)));
@@ -285,6 +312,40 @@ export default function RisultatiPage() {
             <div className="rs-actions">
               <button type="button" className="btn-mission rs-small-btn" onClick={save}>Salva</button>
               <button type="button" className="btn-secondary rs-small-btn" onClick={() => setForm(null)}>Annulla</button>
+            </div>
+          </section>
+        )}
+
+        <section className="rs-history">
+          <div className="rs-actions">
+            <button type="button" className="btn-mission rs-small-btn" onClick={syncInstagram} disabled={syncing}>
+              {syncing ? 'Leggo da Instagram…' : 'Aggiorna da Instagram'}
+            </button>
+          </div>
+          <p className="rs-muted rs-small">Legge i numeri da Instagram tramite Zernio (sola lettura): non scrivi più niente a mano. Si aggiornano circa ogni ora.</p>
+        </section>
+
+        {audit && (audit.reels.length > 0 || audit.overall.length > 0) && (
+          <section className="rs-history">
+            <div className="rs-section-title">Perché alcuni Reel vanno e altri no</div>
+            {audit.overall.map((line) => <p key={line} className="rs-small">{line}</p>)}
+            {audit.median_views != null && <p className="rs-muted rs-small">Reel nella media: circa {audit.median_views} visualizzazioni.</p>}
+            <div className="rz-audit">
+              {audit.reels.map((row) => (
+                <div key={row.id} className={`rz-audit-row rz-v-${row.verdict.replace(' ', '-')}`}>
+                  <div className="rz-audit-head">
+                    <strong>{row.title || row.id}</strong>
+                    <span>{row.views} visualizzazioni · {row.verdict}</span>
+                  </div>
+                  <div className="rs-muted rs-small">
+                    {row.published_on}{row.hour != null ? ` ore ${row.hour}` : ''}
+                    {row.skip_rate ? ` · ${Math.round(row.skip_rate)}% se ne va subito` : ''}
+                    {row.avg_watch_s && row.duration_s ? ` · si guarda ${row.avg_watch_s} s su ${Math.round(row.duration_s)}` : ''}
+                    {row.url ? <> · <a href={row.url} target="_blank" rel="noreferrer">apri</a></> : null}
+                  </div>
+                  {row.notes.map((n) => <p key={n} className="rs-small rz-audit-note">{n}</p>)}
+                </div>
+              ))}
             </div>
           </section>
         )}

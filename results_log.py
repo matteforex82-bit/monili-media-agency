@@ -9,7 +9,7 @@ File: <storage>/memory/risultati_contenuti.json
 import json
 import threading
 from datetime import date, datetime
-from statistics import mean
+from statistics import mean, median
 
 from main import MEMORY_ROOT
 
@@ -217,3 +217,146 @@ def prompt_hints() -> str:
     for entry in data["best"][:2]:
         lines.append(f"- Top: \"{entry.get('title') or entry['id']}\" ({int(_value(entry, 'views') or 0)} visualizzazioni)")
     return "\n".join(lines) if len(lines) > 1 else ""
+
+
+# ── sincronizzazione con Instagram (tramite Zernio) e audit ─────────────────────────
+
+SYNC_METRICS = {"views": "views", "reach": "reach", "likes": "likes", "comments": "comments", "saves": "saves", "sends": "shares"}
+SKIP_BAD = 75.0     # % di chi se ne va nei primi secondi: oltre, il gancio non ferma lo sguardo
+WATCH_BAD = 0.35    # quota del video che si guarda in media: sotto, il video non tiene
+
+
+def _local(iso: str):
+    """Data e ora italiane da un orario UTC di Zernio."""
+    try:
+        moment = datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    try:
+        from zoneinfo import ZoneInfo
+        return moment.astimezone(ZoneInfo("Europe/Rome"))
+    except Exception:
+        from datetime import timedelta
+        return moment + timedelta(hours=1)
+
+
+def _kind(url: str) -> str:
+    if "/stories/" in url:
+        return "story"
+    return "reel" if "/reel/" in url else "post"
+
+
+def sync_from_zernio(posts: list[dict], reels: dict[str, dict]) -> dict:
+    """Riempie i numeri dei contenuti dai dati di Instagram.
+
+    reels: id Reel dello Studio -> {title, skill, cover, urls: [...], post_ids: [...]}, per riconoscere i video fatti qui.
+    I numeri inseriti a mano non si perdono: per ogni metrica resta il valore piu alto."""
+    by_ref: dict[str, str] = {}
+    for reel_id, info in reels.items():
+        for ref in [*info.get("urls", []), *info.get("post_ids", [])]:
+            if ref:
+                by_ref[ref] = reel_id
+    updated = created = 0
+    with _lock:
+        data = _load()
+        for post in posts:
+            platform = (post.get("platforms") or [{}])[0]
+            url = post.get("platformPostUrl") or platform.get("platformPostUrl") or ""
+            entry_id = next((by_ref[r] for r in (url, post.get("latePostId"), post.get("_id")) if r in by_ref), "")
+            studio = reels.get(entry_id, {})
+            entry_id = entry_id or f"ig-{post.get('_id')}"
+            kind = _kind(url)
+            stats = post.get("analytics") or platform.get("analytics") or {}
+            current = data["items"].get(entry_id)
+            when = _local(post.get("publishedAt") or "")
+            title = studio.get("title") or (post.get("content") or "").strip().split("\n")[0][:80] or ("Storia" if kind == "story" else "Contenuto Instagram")
+            entry = {
+                "id": entry_id,
+                "title": (current or {}).get("title") or title,
+                "skill": (current or {}).get("skill") or studio.get("skill", ""),
+                "format": (current or {}).get("format") or kind,
+                "published_on": (current or {}).get("published_on") or (when.date().isoformat() if when else ""),
+                "hour": (current or {}).get("hour") if (current or {}).get("hour") is not None else (when.hour if when else None),
+                "metrics": dict((current or {}).get("metrics") or {}),
+                "notes": (current or {}).get("notes", ""),
+                "cover": (current or {}).get("cover") or studio.get("cover"),
+                "url": url,
+                "synced_at": datetime.now().isoformat(timespec="seconds"),
+                "updated_at": datetime.now().isoformat(),
+            }
+            for ours, theirs in SYNC_METRICS.items():
+                value = stats.get(theirs)
+                if isinstance(value, (int, float)) and value >= 0:
+                    old = entry["metrics"].get(ours)
+                    entry["metrics"][ours] = max(float(value), float(old)) if isinstance(old, (int, float)) else float(value)
+            duration = stats.get("videoDurationSeconds")
+            if kind == "reel" and isinstance(duration, (int, float)) and duration > 0:
+                entry["watch"] = {
+                    "duration_s": float(duration),
+                    "avg_watch_s": round((stats.get("igReelsAvgWatchTime") or 0) / 1000, 1),
+                    "skip_rate": float(stats.get("reelsSkipRate") or 0),
+                    "profile_views": int(stats.get("profileViews") or 0),
+                }
+            created += current is None
+            updated += current is not None
+            data["items"][entry_id] = entry
+        if posts:
+            _save(data)
+    return {"created": created, "updated": updated, "total": created + updated}
+
+
+def _diagnose(entry: dict, mid: float) -> dict:
+    views = _value(entry, "views") or 0
+    watch = entry.get("watch") or {}
+    notes: list[str] = []
+    skip = watch.get("skip_rate")
+    if watch.get("duration_s") and watch.get("avg_watch_s") is not None and watch["avg_watch_s"] > 0:
+        share = watch["avg_watch_s"] / watch["duration_s"]
+        if skip is not None and skip >= SKIP_BAD:
+            notes.append(f"Circa il {skip:.0f}% degli spettatori se ne va nei primi secondi: l'apertura non ferma lo sguardo. Prova a partire dal pezzo indossato o dal dettaglio piu bello, senza introduzione.")
+        if share < WATCH_BAD:
+            notes.append(f"Si guarda in media {watch['avg_watch_s']:.1f} s su {watch['duration_s']:.0f}: il video e lungo per quello che mostra, accorcialo.")
+        elif share >= 0.6 and not notes:
+            notes.append(f"Tiene: in media se ne vedono {watch['avg_watch_s']:.1f} s su {watch['duration_s']:.0f}.")
+    if views >= 500 and not (_value(entry, "saves") or 0) and not (_value(entry, "sends") or 0):
+        notes.append("Nessuno lo salva o lo manda a un'amica: manca un motivo per conservarlo (un prezzo, un abbinamento, una cosa utile).")
+    if mid and views >= 1.5 * mid:
+        verdict = "funziona"
+    elif mid and views < 0.5 * mid:
+        verdict = "poca spinta"
+    else:
+        verdict = "nella media"
+    return {
+        "id": entry["id"], "title": entry.get("title"), "format": entry.get("format"), "published_on": entry.get("published_on"),
+        "hour": entry.get("hour"), "url": entry.get("url", ""), "cover": entry.get("cover"), "views": int(views),
+        "skip_rate": skip, "avg_watch_s": watch.get("avg_watch_s"), "duration_s": watch.get("duration_s"),
+        "verdict": verdict, "notes": notes,
+    }
+
+
+def audit() -> dict:
+    """Perche alcuni Reel vanno e altri no: confronto con la media dei Reel e cose da cambiare, in parole semplici."""
+    reels = [e for e in items() if e.get("format") == "reel" and _value(e, "views") is not None]
+    if len(reels) < 3:
+        return {"reels": [], "overall": ["Servono almeno 3 Reel con i numeri: premi «Aggiorna da Instagram»."], "median_views": None}
+    mid = median(_value(e, "views") or 0 for e in reels)
+    rows = sorted((_diagnose(e, mid) for e in reels), key=lambda r: r["views"], reverse=True)
+    overall: list[str] = []
+    top, rest = rows[: max(1, len(rows) // 3)], rows[max(1, len(rows) // 3):]
+    skips_top = [r["skip_rate"] for r in top if r["skip_rate"]]
+    skips_rest = [r["skip_rate"] for r in rest if r["skip_rate"]]
+    if skips_top and skips_rest:
+        overall.append(
+            f"I Reel che vanno meglio perdono il {mean(skips_top):.0f}% di spettatori nei primi secondi, gli altri il {mean(skips_rest):.0f}%: "
+            + ("l'apertura fa la differenza." if mean(skips_rest) - mean(skips_top) >= 5 else "l'apertura non spiega da sola la differenza.")
+        )
+    saves = sum(_value(e, "saves") or 0 for e in reels)
+    sends = sum(_value(e, "sends") or 0 for e in reels)
+    if not saves and not sends:
+        overall.append("Nessun Reel e stato salvato o mandato a qualcuno: la gente guarda e mette like, ma non porta il pezzo con se. Aggiungi sempre prezzo o riferimento e un invito concreto.")
+    summary_data = summary()
+    for label, key in (("Fascia oraria", "by_hour"), ("Giorno", "by_weekday")):
+        groups = [g for g in summary_data[key] if g["reliable"] and g["avg_views"] is not None]
+        if len(groups) >= 2:
+            overall.append(f"{label} migliore: {groups[0]['key']} (media {groups[0]['avg_views']} visualizzazioni), peggiore: {groups[-1]['key']} ({groups[-1]['avg_views']}).")
+    return {"reels": rows, "overall": overall, "median_views": int(mid)}

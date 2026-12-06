@@ -2913,9 +2913,35 @@ def results_get():
     return {
         "items": results_log.items(),
         "summary": results_log.summary(),
+        "audit": results_log.audit(),
         "pending": pending,
         "metric_labels": results_log.METRIC_LABELS,
     }
+
+
+@app.post("/results/sync")
+def results_sync():
+    """Legge da Instagram (via Zernio) i numeri dei contenuti: sola lettura, niente viene pubblicato."""
+    if not zernio.configured():
+        return JSONResponse({"error": "Zernio non e collegato: manca ZERNIO_API_KEY."}, status_code=400)
+    try:
+        posts = zernio.analytics_posts("2026-10-01")
+    except zernio.ZernioError as error:
+        return JSONResponse({"error": str(error)}, status_code=502)
+    studio: dict[str, dict] = {}
+    for path in reel_studio.REELS_ROOT.glob("*/reel.json"):
+        state = reel_studio.load_state(path.parent.name) or {}
+        posted = [v for v in (state.get("instagram") or {}).values() if isinstance(v, dict)]
+        if not posted:
+            continue
+        studio[path.parent.name] = {
+            "title": (state.get("storyboard") or {}).get("title", ""),
+            "skill": state.get("recipe", ""),
+            "cover": (state.get("results") or {}).get("cover"),
+            "urls": [v.get("url") for v in posted],
+            "post_ids": [v.get("post_id") for v in posted],
+        }
+    return results_log.sync_from_zernio(posts, studio)
 
 
 @app.put("/results/{entry_id}")
