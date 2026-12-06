@@ -3873,6 +3873,27 @@ async def reel_import(
     return _public_reel(state)
 
 
+@app.delete("/reel/{reel_id}")
+def reel_delete(reel_id: str):
+    """Toglie il Reel dall'archivio spostandolo nel cestino dello Studio (non e' una cancellazione definitiva).
+    Instagram e la scheda del pezzo non vengono toccati."""
+    reel_id = reel_id.strip()
+    folder = reel_studio.reel_dir(reel_id)
+    if not reel_id or folder.resolve().parent != reel_studio.REELS_ROOT.resolve() or not folder.is_dir():
+        return JSONResponse({"error": "Reel non trovato"}, status_code=404)
+    state = reel_studio.load_state(reel_id) or {}
+    if state.get("status") in ("planning", "rendering"):
+        return JSONResponse({"error": "Il Reel e' in lavorazione: aspetta che finisca"}, status_code=409)
+    TRASH_DIR.mkdir(parents=True, exist_ok=True)
+    target = TRASH_DIR / f"reel-{folder.name}"
+    suffix = 2
+    while target.exists():
+        target = TRASH_DIR / f"reel-{folder.name}-{suffix}"
+        suffix += 1
+    shutil.move(str(folder), str(target))
+    return {"deleted": reel_id, "moved_to": f"cestino/{target.name}"}
+
+
 @app.get("/reel/{reel_id}")
 def reel_get(reel_id: str):
     state = reel_studio.load_state(reel_id)

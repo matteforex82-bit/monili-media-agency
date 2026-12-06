@@ -681,19 +681,40 @@ export default function ReelStudioPage() {
     reel && reel.source !== 'esterno' && (reel.status === 'storyboard_ready' || reel.status === 'error' || reel.status === 'done') && draft;
 
   const blenderMode = !reel && mode === 'blender';
+  const deleteFromArchive = async (item: { id: string; title?: string }) => {
+    const name = item.title || item.id;
+    if (!window.confirm(`Togliere «${name}» dall'archivio?
+Non viene cancellato da Instagram e finisce nel cestino dello Studio.`)) return;
+    try {
+      const res = await fetch(`${API_URL}/reel/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
+      if (!res.ok) throw new Error(await readError(res));
+      if (reel?.id === item.id) {
+        try { localStorage.removeItem(ACTIVE_REEL_KEY); } catch { /* storage non disponibile */ }
+        setReel(null);
+      }
+      await loadHistory();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Non riesco a eliminare il Reel');
+    }
+  };
+
   const videoArchive = (
     <div className="rs-history-grid">
         {history.map((item) => (
-          <button key={item.id} type="button" className="rs-history-item" onClick={() => openReel(item.id)}>
-            {item.cover ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={fileUrl(item.cover)} alt={item.title} />
-            ) : (
-              <div className="rs-history-placeholder">{item.format === 'story' ? 'Story' : 'Reel'}</div>
-            )}
-            <span className="rs-history-title">{item.title || item.id}</span>
-            <span className="rs-history-status">{STATUS_LABELS[item.status] || item.status}</span>
-          </button>
+          <div key={item.id} className="rs-history-cell">
+            <button type="button" className="rs-history-item" onClick={() => openReel(item.id)}>
+              {item.cover ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={fileUrl(item.cover)} alt={item.title} />
+              ) : (
+                <div className="rs-history-placeholder">{item.format === 'story' ? 'Story' : 'Reel'}</div>
+              )}
+              <span className="rs-history-title">{item.title || item.id}</span>
+              <span className="rs-history-status">{STATUS_LABELS[item.status] || item.status}</span>
+            </button>
+            <button type="button" className="rs-history-delete" aria-label={`Elimina ${item.title || item.id} dall'archivio`}
+              onClick={() => deleteFromArchive(item)}>✕</button>
+          </div>
         ))}
     </div>
   );
