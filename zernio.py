@@ -179,3 +179,17 @@ def post_status(post_id: str) -> dict:
         "url": first.get("platformPostUrl", ""),
         "error": first.get("errorMessage", ""),
     }
+
+
+def analytics_posts(from_date: str = "") -> list[dict]:
+    """Contenuti Instagram con i loro numeri (anche quelli pubblicati fuori dallo Studio). Sola lettura."""
+    params = {"limit": 100, "platform": "instagram"}
+    if from_date:
+        params["fromDate"] = from_date
+    response = _call("GET", "/analytics", params=params)
+    if not response.ok:
+        raise ZernioError(f"Non riesco a leggere i numeri da Zernio: {_explain(response)}")
+    data = response.json()
+    if data.get("hasAnalyticsAccess") is False:
+        raise ZernioError("Il tuo piano Zernio non include gli analytics.")
+    return data.get("posts") or []
