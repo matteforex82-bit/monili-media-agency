@@ -348,6 +348,9 @@ h1, h2, h3, .display { font-family: var(--bot-font-display); font-weight: 600; l
 .ig-share { display: grid; gap: 8px; margin: 12px 0; }
 .ig-share-btn { width: 100%; font-size: 16px; }
 .ig-note { margin: 0; font-size: 14px; line-height: 1.45; color: var(--bot-ink-2); }
+.ig-actions { display: grid; gap: 8px; }
+.ig-plan { display: grid; gap: 8px; }
+.ig-plan input[type="datetime-local"] { display: block; margin-top: 4px; font-size: 16px; padding: 8px; border: 1px solid var(--bot-border); border-radius: 8px; }
 .ig-files { display: grid; gap: 8px; }
 .ig-files a { text-decoration: none; justify-content: center; overflow-wrap: anywhere; }
 
