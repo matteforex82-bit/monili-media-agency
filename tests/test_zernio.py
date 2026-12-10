@@ -156,3 +156,40 @@ def test_endpoint_without_a_story_video_and_unknown_reel(monkeypatch, tmp_path):
 def test_status_endpoint_reports_not_configured_without_a_key(monkeypatch):
     monkeypatch.delenv("ZERNIO_API_KEY")
     assert TestClient(server.app).get("/instagram/status").json() == {"configured": False, "connected": False}
+
+
+def test_scheduled_reel_uses_italian_wall_clock_time_instead_of_publish_now():
+    payload = zernio.post_payload("reel", "acc1", "https://media/x.mp4", "Ciao", scheduled_for="2026-12-12T13:00:00")
+    assert "publishNow" not in payload
+    assert payload["scheduledFor"] == "2026-12-12T13:00:00" and payload["timezone"] == "Europe/Rome"
+
+
+def test_schedule_time_is_checked_before_anything_is_sent():
+    from datetime import datetime
+    now = datetime(2026, 12, 10, 22, 0)
+    assert server._schedule_time("", now) == ""
+    assert server._schedule_time("2026-12-11T13:00", now) == "2026-12-11T13:00:00"
+    for bad, reason in (("2026-12-10T22:05", "10 minuti"), ("2027-03-01T13:00", "60 giorni"),
+                        ("domani", "non valide"), ("2026-12-11T13:00+01:00", "senza fuso")):
+        with pytest.raises(ValueError, match=reason):
+            server._schedule_time(bad, now)
+
+
+def test_endpoint_schedules_a_reel_and_refuses_to_schedule_a_story(monkeypatch, tmp_path):
+    _reel_with_video(monkeypatch, tmp_path)
+    client = TestClient(server.app)
+    seen = {}
+
+    def fake_publish(*args, **kwargs):
+        seen["args"] = args
+        return {"post_id": "p2", "status": "scheduled", "account": "imoniliravenna"}
+
+    monkeypatch.setattr(zernio, "publish", fake_publish)
+    monkeypatch.setattr(server, "_schedule_time", lambda value, now=None: "2026-12-12T13:00:00" if value else "")
+    story = client.post("/reel/abcd1234/instagram", json={"kind": "story", "confirm": True, "scheduled_for": "2026-12-12T13:00"})
+    assert story.status_code == 400 and not seen
+    reel = client.post("/reel/abcd1234/instagram", json={"kind": "reel", "caption": "c", "confirm": True, "scheduled_for": "2026-12-12T13:00"})
+    assert reel.status_code == 200 and reel.json()["scheduled_for"] == "2026-12-12T13:00:00"
+    assert seen["args"][-1] == "2026-12-12T13:00:00"
+    again = client.post("/reel/abcd1234/instagram", json={"kind": "reel", "caption": "c", "confirm": True})
+    assert again.status_code == 409  # già programmato: non parte un secondo post

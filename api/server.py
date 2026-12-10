@@ -3955,9 +3955,34 @@ class InstagramPublish(BaseModel):
     first_comment: str = Field(default="", max_length=2200)
     ai_generated: bool = False
     confirm: bool = False
+    # Vuoto = subito. Altrimenti data e ora italiane, come le dà il campo data/ora del browser (AAAA-MM-GGTHH:MM).
+    scheduled_for: str = Field(default="", max_length=25)
 
 
 _REEL_ID = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
+SCHEDULE_MIN_AHEAD = timedelta(minutes=10)
+SCHEDULE_MAX_AHEAD = timedelta(days=60)
+
+
+def _schedule_time(value: str, now: datetime | None = None) -> str:
+    """Controlla l'ora scelta (ora italiana: lo Studio gira sul PC del negozio) e la scrive come la vuole Zernio."""
+    value = value.strip()
+    if not value:
+        return ""
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError:
+        raise ValueError("Data e ora non valide.") from None
+    if moment.tzinfo is not None:
+        raise ValueError("Indica l'ora italiana senza fuso orario.")
+    now = now or datetime.now()
+    if moment < now + SCHEDULE_MIN_AHEAD:
+        raise ValueError("Scegli un orario fra almeno 10 minuti. Per farlo uscire adesso usa «Pubblica ora».")
+    if moment > now + SCHEDULE_MAX_AHEAD:
+        raise ValueError("Si può programmare al massimo 60 giorni avanti.")
+    return moment.replace(second=0, microsecond=0).isoformat(timespec="seconds")
+
+
 
 
 @app.get("/reel/{reel_id}/instagram")
@@ -3973,6 +3998,12 @@ def reel_instagram_publish(reel_id: str, body: InstagramPublish):
     """Pubblica il Reel (o la Storia) sull'account Instagram collegato a Zernio. Solo dopo la conferma di Matteo."""
     if not body.confirm:
         return JSONResponse({"error": "Serve la conferma prima di pubblicare su Instagram."}, status_code=400)
+    if body.scheduled_for and body.kind != "reel":
+        return JSONResponse({"error": "Per ora si possono programmare solo i Reel: le Storie escono subito."}, status_code=400)
+    try:
+        scheduled_for = _schedule_time(body.scheduled_for)
+    except ValueError as error:
+        return JSONResponse({"error": str(error)}, status_code=400)
     state = reel_studio.load_state(reel_id) if _REEL_ID.match(reel_id) else None
     if not state:
         return JSONResponse({"error": "Reel non trovato"}, status_code=404)
@@ -3988,10 +4019,12 @@ def reel_instagram_publish(reel_id: str, body: InstagramPublish):
     if previous.get("status") in ("publishing", "published", "scheduled"):
         return JSONResponse({"error": "Questo video è già stato mandato a Instagram.", **previous}, status_code=409)
     try:
-        sent = zernio.publish(body.kind, reel_id, video, body.caption, body.first_comment, body.ai_generated)
+        sent = zernio.publish(body.kind, reel_id, video, body.caption, body.first_comment, body.ai_generated, scheduled_for)
     except zernio.ZernioError as error:
         return JSONResponse({"error": str(error)}, status_code=502)
     record = {**sent, "at": datetime.now().isoformat(timespec="seconds"), "url": ""}
+    if scheduled_for:
+        record["scheduled_for"] = scheduled_for
     reel_studio._mutate(reel_id, lambda current: current.setdefault("instagram", {}).__setitem__(body.kind, record))
     return record
 

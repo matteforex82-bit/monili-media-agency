@@ -21,6 +21,7 @@ UPLOAD_TIMEOUT = 600
 CAPTION_LIMIT = 2200
 STORY_MAX_BYTES = 100 * 1024 * 1024
 REEL_MAX_BYTES = 300 * 1024 * 1024
+TIMEZONE = "Europe/Rome"  # l'ora scelta nello Studio è sempre l'ora italiana
 
 
 class ZernioError(RuntimeError):
@@ -110,9 +111,18 @@ def upload_video(path: Path, max_bytes: int) -> str:
     return slot["publicUrl"]
 
 
+def _when(scheduled_for: str) -> dict:
+    """Subito, oppure a un'ora italiana precisa (es. 2026-12-12T13:00): Zernio la legge nel fuso di Roma."""
+    if not scheduled_for:
+        return {"publishNow": True}
+    return {"scheduledFor": scheduled_for, "timezone": TIMEZONE}
+
+
 def post_payload(kind: str, account_id: str, video_url: str, caption: str = "", first_comment: str = "",
-                 ai_generated: bool = False) -> dict:
-    """Il corpo della richiesta POST /posts: Reel con caption e primo commento, oppure Storia senza testo."""
+                 ai_generated: bool = False, scheduled_for: str = "") -> dict:
+    """Il corpo della richiesta POST /posts: Reel con caption e primo commento, oppure Storia senza testo.
+
+    scheduled_for vuoto = pubblica subito; altrimenti data e ora italiane senza fuso (AAAA-MM-GGTHH:MM:SS)."""
     if kind not in ("reel", "story"):
         raise ZernioError("Si può pubblicare un Reel o una Storia.")
     media = [{"type": "video", "url": video_url}]
@@ -123,7 +133,7 @@ def post_payload(kind: str, account_id: str, video_url: str, caption: str = "", 
         return {
             "mediaItems": media,
             "platforms": [{"platform": "instagram", "accountId": account_id, "platformSpecificData": data}],
-            "publishNow": True,
+            **_when(scheduled_for),
         }
     caption = caption.strip()
     if len(caption) > CAPTION_LIMIT:
@@ -137,7 +147,7 @@ def post_payload(kind: str, account_id: str, video_url: str, caption: str = "", 
         "content": caption,
         "mediaItems": media,
         "platforms": [{"platform": "instagram", "accountId": account_id, "platformSpecificData": data}],
-        "publishNow": True,
+        **_when(scheduled_for),
     }
 
 
@@ -148,13 +158,14 @@ def idempotency_key(reel_id: str, kind: str, path: Path) -> str:
     return str(uuid.UUID(digest[:32]))
 
 
-def publish(kind: str, reel_id: str, video: Path, caption: str, first_comment: str, ai_generated: bool) -> dict:
-    """Carica il video e pubblica subito. Restituisce {post_id, status}."""
+def publish(kind: str, reel_id: str, video: Path, caption: str, first_comment: str, ai_generated: bool,
+            scheduled_for: str = "") -> dict:
+    """Carica il video e pubblica subito, o lo lascia a Zernio per l'ora scelta. Restituisce {post_id, status}."""
     account = instagram_account()
     if not account:
         raise ZernioError("Instagram non è ancora collegato a Zernio. Collegalo una volta e riprova.")
     url = upload_video(video, STORY_MAX_BYTES if kind == "story" else REEL_MAX_BYTES)
-    payload = post_payload(kind, account["id"], url, caption, first_comment, ai_generated)
+    payload = post_payload(kind, account["id"], url, caption, first_comment, ai_generated, scheduled_for)
     response = _call("POST", "/posts", json=payload, headers={"Idempotency-Key": idempotency_key(reel_id, kind, video)})
     if response.status_code == 409:
         existing = (response.json().get("details") or {}).get("existingPostId") or response.json().get("existingPostId")
@@ -163,7 +174,8 @@ def publish(kind: str, reel_id: str, video: Path, caption: str, first_comment: s
     if response.status_code not in (200, 201, 207):
         raise ZernioError(f"Instagram non ha accettato la pubblicazione: {_explain(response)}")
     post = response.json().get("post") or {}
-    return {"post_id": post.get("_id", ""), "status": post.get("status", "publishing"), "account": account["username"]}
+    status = post.get("status") or ("scheduled" if scheduled_for else "publishing")
+    return {"post_id": post.get("_id", ""), "status": status, "account": account["username"]}
 
 
 def post_status(post_id: str) -> dict:
