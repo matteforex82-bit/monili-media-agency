@@ -127,10 +127,26 @@ export const AuguriBiglietto: React.FC<BigliettoProps> = ({righe, grazie, auguri
       <div style={{position: 'absolute', inset: 58, border: `1px solid ${GOLD}`, opacity: 0.3 * fadeIn, borderRadius: 4}} />
 
       <AbsoluteFill style={{transform: `scale(${zoom})`}}>
+        {logo ? (
+          <div
+            style={{
+              position: 'absolute',
+              top: 400,
+              left: 0,
+              right: 0,
+              display: 'flex',
+              justifyContent: 'center',
+              opacity: interpolate(f, [2, 30], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'}),
+              transform: `scale(${interpolate(f, [2, 40], [0.94, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: ease})})`,
+            }}
+          >
+            <Img src={staticFile(logo)} style={{width: 620}} />
+          </div>
+        ) : null}
         {/* PARTE 1: il grazie */}
         <div style={{opacity: part1Out}}>
-          <Rametto f={f} start={4} y={500} scale={1.3} />
-          <div style={{position: 'absolute', top: 720, left: 110, right: 110, textAlign: 'center'}}>
+          {logo ? null : <Rametto f={f} start={4} y={500} scale={1.3} />}
+          <div style={{position: 'absolute', top: logo ? 760 : 720, left: 110, right: 110, textAlign: 'center'}}>
             {righe.map((r, i) => (
               <div
                 key={i}
@@ -167,8 +183,8 @@ export const AuguriBiglietto: React.FC<BigliettoProps> = ({righe, grazie, auguri
         {/* PARTE 2: gli auguri */}
         {f >= P2 ? (
           <>
-            <Rametto f={f} start={P2} y={530} scale={1.5} />
-            <div style={{position: 'absolute', top: 770, left: 60, right: 60, textAlign: 'center'}}>
+            {logo ? null : <Rametto f={f} start={P2} y={530} scale={1.5} />}
+            <div style={{position: 'absolute', top: logo ? 800 : 770, left: 60, right: 60, textAlign: 'center'}}>
               <div
                 style={{
                   fontFamily: serif.fontFamily,
@@ -184,14 +200,10 @@ export const AuguriBiglietto: React.FC<BigliettoProps> = ({righe, grazie, auguri
                 {auguri}
               </div>
             </div>
-            <Tessere f={f} start={P2 + 30} y={992} />
-            <div style={{position: 'absolute', top: 1070, left: 60, right: 60, textAlign: 'center'}}>
+            <Tessere f={f} start={P2 + 30} y={logo ? 1022 : 992} />
+            <div style={{position: 'absolute', top: logo ? 1100 : 1070, left: 60, right: 60, textAlign: 'center'}}>
               <div style={{...appear(f, P2 + 52), fontFamily: serif.fontFamily, fontStyle: 'italic', fontSize: 64, color: INK}}>{da}</div>
-              {logo ? (
-                <div style={{...appear(f, P2 + 68, 30), marginTop: 30}}>
-                  <Img src={staticFile(logo)} style={{width: 640}} />
-                </div>
-              ) : (
+              {logo ? null : (
                 <div
                   style={{
                     ...appear(f, P2 + 68),
