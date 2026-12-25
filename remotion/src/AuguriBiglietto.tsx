@@ -1,4 +1,4 @@
-import {AbsoluteFill, Audio, Easing, interpolate, random, staticFile, useCurrentFrame} from 'remotion';
+import {AbsoluteFill, Audio, Easing, Img, interpolate, random, staticFile, useCurrentFrame} from 'remotion';
 import {sans, serif} from './common';
 
 // Reel di auguri "biglietto": un grazie scritto a mano su carta crema, senza prodotti né prezzi.
@@ -9,6 +9,7 @@ export type BigliettoProps = {
   da: string; // "da tutte noi"
   firma: string; // "I Monili · Ravenna"
   musica?: string; // file in public/
+  logo?: string; // file in public/: se c'è, prende il posto della firma scritta
 };
 
 export const BIGLIETTO_FRAMES = 420; // 14 s a 30 fps
@@ -80,7 +81,7 @@ const Tessere: React.FC<{f: number; start: number; y: number}> = ({f, start, y})
   );
 };
 
-export const AuguriBiglietto: React.FC<BigliettoProps> = ({righe, grazie, auguri, da, firma, musica}) => {
+export const AuguriBiglietto: React.FC<BigliettoProps> = ({righe, grazie, auguri, da, firma, musica, logo}) => {
   const f = useCurrentFrame();
 
   // prima parte: il grazie; seconda: gli auguri
@@ -166,8 +167,8 @@ export const AuguriBiglietto: React.FC<BigliettoProps> = ({righe, grazie, auguri
         {/* PARTE 2: gli auguri */}
         {f >= P2 ? (
           <>
-            <Rametto f={f} start={P2} y={600} scale={1.5} />
-            <div style={{position: 'absolute', top: 840, left: 60, right: 60, textAlign: 'center'}}>
+            <Rametto f={f} start={P2} y={530} scale={1.5} />
+            <div style={{position: 'absolute', top: 770, left: 60, right: 60, textAlign: 'center'}}>
               <div
                 style={{
                   fontFamily: serif.fontFamily,
@@ -183,23 +184,29 @@ export const AuguriBiglietto: React.FC<BigliettoProps> = ({righe, grazie, auguri
                 {auguri}
               </div>
             </div>
-            <Tessere f={f} start={P2 + 30} y={1062} />
-            <div style={{position: 'absolute', top: 1140, left: 60, right: 60, textAlign: 'center'}}>
+            <Tessere f={f} start={P2 + 30} y={992} />
+            <div style={{position: 'absolute', top: 1070, left: 60, right: 60, textAlign: 'center'}}>
               <div style={{...appear(f, P2 + 52), fontFamily: serif.fontFamily, fontStyle: 'italic', fontSize: 64, color: INK}}>{da}</div>
-              <div
-                style={{
-                  ...appear(f, P2 + 68),
-                  fontFamily: sans.fontFamily,
-                  fontWeight: 500,
-                  fontSize: 38,
-                  letterSpacing: 8,
-                  textTransform: 'uppercase',
-                  color: INK,
-                  marginTop: 26,
-                }}
-              >
-                {firma}
-              </div>
+              {logo ? (
+                <div style={{...appear(f, P2 + 68, 30), marginTop: 30}}>
+                  <Img src={staticFile(logo)} style={{width: 640}} />
+                </div>
+              ) : (
+                <div
+                  style={{
+                    ...appear(f, P2 + 68),
+                    fontFamily: sans.fontFamily,
+                    fontWeight: 500,
+                    fontSize: 38,
+                    letterSpacing: 8,
+                    textTransform: 'uppercase',
+                    color: INK,
+                    marginTop: 26,
+                  }}
+                >
+                  {firma}
+                </div>
+              )}
             </div>
           </>
         ) : null}
