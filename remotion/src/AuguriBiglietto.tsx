@@ -10,6 +10,7 @@ export type BigliettoProps = {
   firma: string; // "I Monili · Ravenna"
   musica?: string; // file in public/
   logo?: string; // file in public/: se c'è, prende il posto della firma scritta
+  albero?: boolean; // albero di mosaico sopra gli auguri
 };
 
 export const BIGLIETTO_FRAMES = 420; // 14 s a 30 fps
@@ -81,7 +82,91 @@ const Tessere: React.FC<{f: number; start: number; y: number}> = ({f, start, y})
   );
 };
 
-export const AuguriBiglietto: React.FC<BigliettoProps> = ({righe, grazie, auguri, da, firma, musica, logo}) => {
+
+// Albero di Natale fatto di tessere di mosaico: si posa dal basso, poi si accende la stella
+const GREENS = ['#1f5a44', '#24664c', '#2f7553', '#1a4d3b', '#3a8259', '#28604a', '#356f4f'];
+const ORNA = ['#c99a3e', '#e2bd66', '#a9482e', '#2c4f7c', '#b48a3c', '#c4573a'];
+const Albero: React.FC<{f: number; start: number; top: number}> = ({f, start, top}) => {
+  // tre palchi, come i rami di un abete
+  const widths = [1, 2, 3, 4, 5, 6, 4, 5, 7, 8, 9, 10, 7, 8, 10, 11, 12, 13, 14, 15];
+  const rows = widths.length;
+  const pitch = 23;
+  const size = 19.5;
+  const tiles: {x: number; y: number; c: string; orn: boolean; row: number; k: number}[] = [];
+  for (let r = 0; r < rows; r++) {
+    const n = widths[r];
+    for (let i = 0; i < n; i++) {
+      const k = r * 100 + i;
+      const orn = r > 2 && random(`o${k}`) < 0.13;
+      const c = orn ? ORNA[Math.floor(random(`oc${k}`) * ORNA.length)] : GREENS[Math.floor(random(`g${k}`) * GREENS.length)];
+      tiles.push({x: (i - (n - 1) / 2) * pitch + (random(`jx${k}`) - 0.5) * 2.5, y: r * pitch + (random(`jy${k}`) - 0.5) * 2.5, c, orn, row: r, k});
+    }
+  }
+  const W = 520;
+  const H = rows * pitch + 120;
+  const cx = W / 2;
+  const oy = 70; // spazio per la stella
+  const starT = interpolate(f, [start + 40, start + 58], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.out(Easing.back(2))});
+  const glow = 0.55 + 0.25 * Math.sin((f - start) / 9);
+  const star = (R: number, r: number) =>
+    Array.from({length: 10}, (_, i) => {
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const rad = i % 2 === 0 ? R : r;
+      return `${(Math.cos(a) * rad).toFixed(2)},${(Math.sin(a) * rad).toFixed(2)}`;
+    }).join(' ');
+  return (
+    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} style={{position: 'absolute', top, left: 540 - W / 2, overflow: 'visible'}}>
+      <defs>
+        <linearGradient id="luce" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#fff" stopOpacity="0.38" />
+          <stop offset="0.45" stopColor="#fff" stopOpacity="0.04" />
+          <stop offset="1" stopColor="#000" stopOpacity="0.30" />
+        </linearGradient>
+        <radialGradient id="alone">
+          <stop offset="0" stopColor="#ffd98a" stopOpacity="0.9" />
+          <stop offset="1" stopColor="#ffd98a" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id="oro" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#f2d38a" />
+          <stop offset="0.5" stopColor="#d2a24a" />
+          <stop offset="1" stopColor="#a87a2c" />
+        </linearGradient>
+      </defs>
+      {/* tronco */}
+      {[-1, 0].map((i) => {
+        const t = interpolate(f, [start, start + 8], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+        return (
+          <g key={i} opacity={t}>
+            <rect x={cx + i * pitch + 1.75} y={oy + rows * pitch} width={size} height={size} rx={4} fill="#7a4a2a" />
+            <rect x={cx + i * pitch + 1.75} y={oy + rows * pitch} width={size} height={size} rx={4} fill="url(#luce)" />
+          </g>
+        );
+      })}
+      {tiles.map((t) => {
+        const s0 = start + 4 + (rows - 1 - t.row) * 1.8 + random(`d${t.k}`) * 4;
+        const o = interpolate(f, [s0, s0 + 9], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp'});
+        const drop = (1 - o) * -16;
+        const rot = (random(`r${t.k}`) - 0.5) * 9;
+        const x = cx + t.x - size / 2;
+        const y = oy + t.y + drop;
+        const tw = t.orn ? 0.85 + 0.15 * Math.sin((f + t.k * 7) / 11) : 1;
+        return (
+          <g key={t.k} opacity={o} transform={`rotate(${rot} ${x + size / 2} ${y + size / 2})`}>
+            <rect x={x} y={y} width={size} height={size} rx={t.orn ? 10 : 3} fill={t.c} style={{filter: `brightness(${tw})`}} />
+            <rect x={x} y={y} width={size} height={size} rx={t.orn ? 10 : 3} fill="url(#luce)" />
+          </g>
+        );
+      })}
+      {/* stella */}
+      <g transform={`translate(${cx} ${oy - 26}) scale(${starT})`} opacity={Math.min(1, starT)}>
+        <circle r={58} fill="url(#alone)" opacity={glow * 0.6} />
+        <polygon points={star(30, 12.5)} fill="url(#oro)" stroke="#9c7027" strokeWidth={1.5} strokeLinejoin="round" />
+      </g>
+    </svg>
+  );
+};
+
+export const AuguriBiglietto: React.FC<BigliettoProps> = ({righe, grazie, auguri, da, firma, musica, logo, albero}) => {
   const f = useCurrentFrame();
 
   // prima parte: il grazie; seconda: gli auguri
@@ -97,7 +182,7 @@ export const AuguriBiglietto: React.FC<BigliettoProps> = ({righe, grazie, auguri
   const starts = righe.map((_, i) => 26 + i * 40);
   const grazieStart = 26 + righe.length * 40 + 14;
 
-  const auguriProgress = interpolate(f, [P2 + 4, P2 + 40], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: ease});
+  const auguriProgress = interpolate(f, albero ? [P2 + 40, P2 + 72] : [P2 + 4, P2 + 40], [0, 1], {extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: ease});
 
   return (
     <AbsoluteFill style={{backgroundColor: PAPER, opacity: fadeEnd}}>
@@ -184,12 +269,13 @@ export const AuguriBiglietto: React.FC<BigliettoProps> = ({righe, grazie, auguri
         {f >= P2 ? (
           <>
             {logo ? null : <Rametto f={f} start={P2} y={530} scale={1.5} />}
-            <div style={{position: 'absolute', top: logo ? 800 : 770, left: 60, right: 60, textAlign: 'center'}}>
+            {albero ? <Albero f={f} start={P2} top={700} /> : null}
+            <div style={{position: 'absolute', top: albero ? 1238 : logo ? 800 : 770, left: 60, right: 60, textAlign: 'center'}}>
               <div
                 style={{
                   fontFamily: serif.fontFamily,
                   fontWeight: 600,
-                  fontSize: 168,
+                  fontSize: albero ? 132 : 168,
                   lineHeight: 1,
                   color: GOLD,
                   letterSpacing: interpolate(auguriProgress, [0, 1], [18, 2]),
@@ -200,9 +286,9 @@ export const AuguriBiglietto: React.FC<BigliettoProps> = ({righe, grazie, auguri
                 {auguri}
               </div>
             </div>
-            <Tessere f={f} start={P2 + 30} y={logo ? 1022 : 992} />
-            <div style={{position: 'absolute', top: logo ? 1100 : 1070, left: 60, right: 60, textAlign: 'center'}}>
-              <div style={{...appear(f, P2 + 52), fontFamily: serif.fontFamily, fontStyle: 'italic', fontSize: 64, color: INK}}>{da}</div>
+            <Tessere f={f} start={P2 + (albero ? 60 : 30)} y={albero ? 1392 : logo ? 1022 : 992} />
+            <div style={{position: 'absolute', top: albero ? 1436 : logo ? 1100 : 1070, left: 60, right: 60, textAlign: 'center'}}>
+              <div style={{...appear(f, P2 + (albero ? 78 : 52)), fontFamily: serif.fontFamily, fontStyle: 'italic', fontSize: 64, color: INK}}>{da}</div>
               {logo ? null : (
                 <div
                   style={{
